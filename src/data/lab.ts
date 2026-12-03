@@ -1154,13 +1154,13 @@ def Xform "Chair" (
         "red" {
             over "Seat"
             {
-                color3f primvars:displayColor = (1, 0, 0)
+                color3f[] primvars:displayColor = [(1, 0, 0)]
             }
         }
         "blue" {
             over "Seat"
             {
-                color3f primvars:displayColor = (0, 0, 1)
+                color3f[] primvars:displayColor = [(0, 0, 1)]
             }
         }
     }
@@ -1192,8 +1192,8 @@ s.GetPrimAtPath("/Chair").GetVariantSet("color").SetVariantSelection("red")
 print("4. EXPLICIT selection 'red'   :", color_of(s))`,
     expect: `1. no fallback, no selection  : None
 2. global fallbacks           : {'color': ['blue']}
-3. after setting the fallback : (0, 0, 1)
-4. EXPLICIT selection 'red'   : (1, 0, 0)`,
+3. after setting the fallback : [(0, 0, 1)]
+4. EXPLICIT selection 'red'   : [(1, 0, 0)]`,
     why:
       "Step 1 is instructive: the variant set exists, both variants are written, and " +
       "the attribute returns **None**. With no selection, **no** variant enters " +
@@ -1214,7 +1214,7 @@ print("4. EXPLICIT selection 'red'   :", color_of(s))`,
           replace: "Usd.Stage.SetGlobalVariantFallbacks({\"color\": [\"green\", \"blue\"]})",
         },
       ],
-      expect: "1. no fallback, no selection  : None\n2. global fallbacks           : {'color': ['green', 'blue']}\n3. after setting the fallback : (0, 0, 1)\n4. EXPLICIT selection 'red'   : (1, 0, 0)",
+      expect: "1. no fallback, no selection  : None\n2. global fallbacks           : {'color': ['green', 'blue']}\n3. after setting the fallback : [(0, 0, 1)]\n4. EXPLICIT selection 'red'   : [(1, 0, 0)]",
       why:
         "A fallback is a list of preferences, not one value. `green` does not exist in this " +
         "asset, so USD takes the next one in the list - `blue`. Because of this, one studio " +
