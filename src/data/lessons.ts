@@ -1939,7 +1939,7 @@ const L5: Lesson = {
       tone: "exam",
       title: "Three levers of a point instancer - and how they differ",
       md:
-        "**Prune** (`invisibleIds`) - a list of indices to hide. The instance is still in " +
+        "**Prune** (`invisibleIds`) - a list of instance ids to hide (values from `ids`; plain indices only when `ids` is not authored). The instance is still in " +
         "the arrays; it just does not render. Cheap and reversible.\n" +
         "**Promotion** - one tree must be different (broken, with a nest). You take it out of " +
         "the instancer: you hide it with `invisibleIds` and place a plain, editable " +

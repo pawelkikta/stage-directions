@@ -266,7 +266,7 @@ def Xform "Chair"
 
 class "_Style"
 {
-    color3f primvars:displayColor = (1, 0, 0)
+    color3f[] primvars:displayColor = [(1, 0, 0)]
 }
 
 def "ChairA" (
@@ -279,7 +279,7 @@ def "ChairA" (
 
 class "_Style"
 {
-    color3f primvars:displayColor = (1, 0, 0)
+    color3f[] primvars:displayColor = [(1, 0, 0)]
 }
 
 def "ChairA" (
@@ -326,10 +326,10 @@ def Xform "Chair" (
 {
     variantSet "color" = {
         "brown" {
-            color3f primvars:displayColor = (0.35, 0.2, 0.1)
+            color3f[] primvars:displayColor = [(0.35, 0.2, 0.1)]
         }
         "red" {
-            color3f primvars:displayColor = (1, 0, 0)
+            color3f[] primvars:displayColor = [(1, 0, 0)]
         }
     }
 }
