@@ -27,6 +27,7 @@ import { join } from "node:path";
 import {
   LAB_CONVERTER_STEPS,
   LAB_CUSTOM_STEPS,
+  LAB_NAMESPACE_STEPS,
   LAB_PLUGINS_STEPS,
   LAB_PROFILE_STEPS,
   LAB_STEPS,
@@ -42,6 +43,7 @@ const TRACKS: Record<string, LabStep[]> = {
   converter: LAB_CONVERTER_STEPS,
   profiling: LAB_PROFILE_STEPS,
   plugins: LAB_PLUGINS_STEPS,
+  namespace: LAB_NAMESPACE_STEPS,
 };
 
 requirePython();
