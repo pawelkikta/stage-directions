@@ -1,16 +1,16 @@
 import { useState } from "react";
-import type { Question } from "../../data/quiz.ts";
-import { shuffle, withShuffledOptions } from "../../core/shuffle.ts";
+import { isMulti, isRight, shuffleQuestion, type Question } from "../../data/quiz.ts";
+import { shuffle } from "../../core/shuffle.ts";
 import { useProgress } from "../../state/useProgress.ts";
 import { Highlight } from "../Highlight.tsx";
-import { OPTION_BASE, OPTION_TONE, optionState } from "./options.ts";
+import { ChoiceList, toggleChoice } from "./ChoiceList.tsx";
 
 const DRILL_SIZE = 10;
 
 function pick(pool: Question[], n: number): Question[] {
   return shuffle(pool)
     .slice(0, n)
-    .map((q) => withShuffledOptions(q));
+    .map(shuffleQuestion);
 }
 
 const KIND_LABEL: Record<Question["kind"], string> = {
@@ -26,7 +26,8 @@ const KIND_LABEL: Record<Question["kind"], string> = {
 export function ChapterDrill({ chapter, pool }: { chapter: number; pool: Question[] }) {
   const [run, setRun] = useState<Question[] | null>(null);
   const [idx, setIdx] = useState(0);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [checked, setChecked] = useState(false);
   const [score, setScore] = useState(0);
   const best = useProgress((s) => s.chapterDrill[chapter]);
   const recordAnswer = useProgress((s) => s.recordAnswer);
@@ -37,7 +38,8 @@ export function ChapterDrill({ chapter, pool }: { chapter: number; pool: Questio
   const start = () => {
     setRun(pick(pool, size));
     setIdx(0);
-    setPicked(null);
+    setPicked([]);
+    setChecked(false);
     setScore(0);
   };
 
@@ -84,19 +86,25 @@ export function ChapterDrill({ chapter, pool }: { chapter: number; pool: Questio
   }
 
   const q = run[idx];
-  const answer = (i: number) => {
-    if (picked !== null) return;
-    const ok = i === q.answer;
-    setPicked(i);
+  const check = (sel: number[]) => {
+    const ok = isRight(q, sel);
+    setChecked(true);
     if (ok) setScore((s) => s + 1);
     recordAnswer(q.topic, ok);
     markMissed(q.id, ok);
+  };
+  const answer = (i: number) => {
+    if (checked) return;
+    const sel = toggleChoice(q, picked, i);
+    setPicked(sel);
+    if (!isMulti(q)) check(sel);
   };
   const next = () => {
     const last = idx === run.length - 1;
     if (last) saveDrill(chapter, score, run.length);
     setIdx((n) => n + 1);
-    setPicked(null);
+    setPicked([]);
+    setChecked(false);
   };
 
   return (
@@ -122,24 +130,23 @@ export function ChapterDrill({ chapter, pool }: { chapter: number; pool: Questio
       )}
       <p className="mb-4 text-[17px] font-medium leading-snug text-ink">{q.q}</p>
 
-      <div className="flex flex-col gap-2">
-        {q.options.map((opt, i) => (
-          <button
-            key={i}
-            disabled={picked !== null}
-            onClick={() => answer(i)}
-            className={`${OPTION_BASE} ${OPTION_TONE[optionState(i, picked, q.answer)]}`}
-          >
-            {opt}
-          </button>
-        ))}
-      </div>
+      <ChoiceList q={q} selected={picked} revealed={checked} onToggle={answer} />
 
-      {picked !== null && (
+      {isMulti(q) && !checked && (
+        <button
+          onClick={() => check(picked)}
+          disabled={picked.length !== q.answer.length}
+          className="mt-4 border border-copper px-4 py-2 text-[14px] text-copper hover:bg-copper hover:text-bg disabled:opacity-30"
+        >
+          Check the answer
+        </button>
+      )}
+
+      {checked && (
         <>
           <p className="mt-4 text-[15px] leading-relaxed text-ink-muted">
-            <span className={`font-semibold ${picked === q.answer ? "text-emerald-300" : "text-red-300"}`}>
-              {picked === q.answer ? "Right. " : "Not quite. "}
+            <span className={`font-semibold ${isRight(q, picked) ? "text-emerald-300" : "text-red-300"}`}>
+              {isRight(q, picked) ? "Right. " : "Not quite. "}
             </span>
             {q.explanation}
           </p>

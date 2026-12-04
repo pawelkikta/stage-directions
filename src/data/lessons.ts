@@ -2412,6 +2412,8 @@ const L7: Lesson = {
         "then register the plugin, your kinds are **silently " +
         "ignored**. The registration itself passes with no warning - the error shows " +
         "only later, for example `Kind.Registry.GetBaseKind(\"prop\")` throws *Unknown kind*. " +
+        "Schemas fail the same way: `prim.ApplyAPI(\"StudioThingAPI\")` throws *Cannot find a " +
+        "valid schema for the provided schema identifier*, although the plugin folder is right. " +
         "Plugin registration goes at the very top of the script.",
     },
     {
@@ -2438,6 +2440,35 @@ const L7: Lesson = {
         "`plugInfo.json`. When you set `skipCodeGeneration`, you get " +
         "a **codeless schema** - it works without compiling anything, because it is " +
         "only two text files.",
+    },
+    {
+      kind: "prose",
+      md:
+        "One catch: `usdGenSchema` writes `plugInfo.json` for a **build system**. Three of its " +
+        "paths are placeholders, which CMake normally fills in when it installs a compiled plugin:",
+    },
+    {
+      kind: "code",
+      caption: "`plugInfo.json` straight from `usdGenSchema` (USD 25.08) - and the fix for a codeless schema",
+      code:
+        '"LibraryPath": "@PLUG_INFO_LIBRARY_PATH@",   ->  ""\n' +
+        '"ResourcePath": "@PLUG_INFO_RESOURCE_PATH@", ->  "."\n' +
+        '"Root": "@PLUG_INFO_ROOT@",                  ->  "."\n' +
+        '"Type": "resource"                            (no change)',
+    },
+    {
+      kind: "callout",
+      tone: "myth",
+      title: "The schema “works”, but its default values are gone",
+      md:
+        "With the placeholders left in, the plugin still registers and the type is known: " +
+        "`prim.ApplyAPI(\"StudioThingAPI\")` returns `True` and `HasAPI` returns `True`. But USD " +
+        "cannot find `generatedSchema.usda`, so the prim definition is **empty**: the attribute " +
+        "the schema defines returns `None` instead of its default value. The only sign is a " +
+        "warning: *No prim spec exists at path '/StudioThingAPI' in schematics layer " +
+        "...@PLUG_INFO_ROOT@/@PLUG_INFO_RESOURCE_PATH@/generatedSchema.usda*.\n" +
+        "For a codeless schema, put the three values above in by hand (or with a small script " +
+        "in your pipeline). Then the same attribute returns the default from the schema.",
     },
     {
       kind: "code",
