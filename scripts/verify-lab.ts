@@ -28,6 +28,7 @@ import {
   LAB_CONVERTER_STEPS,
   LAB_CUSTOM_STEPS,
   LAB_NAMESPACE_STEPS,
+  LAB_SPLINES_STEPS,
   LAB_PLUGINS_STEPS,
   LAB_PROFILE_STEPS,
   LAB_STEPS,
@@ -44,6 +45,7 @@ const TRACKS: Record<string, LabStep[]> = {
   profiling: LAB_PROFILE_STEPS,
   plugins: LAB_PLUGINS_STEPS,
   namespace: LAB_NAMESPACE_STEPS,
+  splines: LAB_SPLINES_STEPS,
 };
 
 requirePython();
