@@ -1646,8 +1646,10 @@ export function getQuestionsByIds(ids: string[]): Question[] {
 /**
  * Draws `count` questions with a mix close to the blueprint weights. If a topic
  * has too few questions, it fills up from the rest of the pool. The result is shuffled.
+ * With `history` (question ids of recent exams, newest first) it takes the
+ * questions you saw least recently first, so exams repeat as little as the pool allows.
  */
-export function sampleWeighted(count: number): Question[] {
+export function sampleWeighted(count: number, history: readonly string[][] = []): Question[] {
   const topics = Object.keys(EXAM_WEIGHTS) as ExamTopic[];
   const byTopic = new Map<ExamTopic, Question[]>();
   topics.forEach((t) => byTopic.set(t, shuffle(QUIZ_BANK.filter((x) => x.topic === t))));
@@ -1655,14 +1657,28 @@ export function sampleWeighted(count: number): Question[] {
   const picked: Question[] = [];
   topics.forEach((t) => {
     const target = Math.round((EXAM_WEIGHTS[t] / 100) * count);
-    picked.push(...byTopic.get(t)!.slice(0, target));
+    picked.push(...freshFirst(byTopic.get(t)!, history).slice(0, target));
   });
 
   // fill up or cut to count
   if (picked.length < count) {
     const used = new Set(picked.map((p) => p.id));
-    const rest = shuffle(QUIZ_BANK.filter((x) => !used.has(x.id)));
+    const rest = freshFirst(shuffle(QUIZ_BANK.filter((x) => !used.has(x.id))), history);
     picked.push(...rest.slice(0, count - picked.length));
   }
   return shuffle(picked).slice(0, count);
+}
+
+/**
+ * Orders a shuffled pool so the questions you saw least recently come first:
+ * never seen in `history`, then seen only in the oldest exam, ... and the
+ * questions of the last exam at the end. The random order stays inside each group.
+ * `history` = question ids of recent exams, newest first.
+ */
+function freshFirst(pool: Question[], history: readonly string[][]): Question[] {
+  if (history.length === 0) return pool;
+  const lastSeen = new Map<string, number>(); // id -> index of the newest exam that had it
+  for (let e = history.length - 1; e >= 0; e--) for (const id of history[e]) lastSeen.set(id, e);
+  const rank = (qq: Question) => lastSeen.get(qq.id) ?? history.length; // higher = staler = first
+  return [...pool].sort((a, b) => rank(b) - rank(a)); // stable sort keeps the shuffle inside a group
 }
