@@ -5,17 +5,21 @@ import {
   SCENARIO_COUNT,
   CODE_COUNT,
   CODE_QUESTIONS,
+  MULTI_COUNT,
   sampleWeighted,
   getQuestionsByIds,
+  isMulti,
+  isRight,
+  shuffleQuestion,
   type Question,
 } from "../data/quiz.ts";
 import { EXAM_WEIGHTS, type ExamTopic } from "../core/types.ts";
-import { shuffle, withShuffledOptions } from "../core/shuffle.ts";
+import { shuffle } from "../core/shuffle.ts";
 import { useProgress, type TopicStat } from "../state/useProgress.ts";
 import { useAppStore } from "../state/useAppStore.ts";
 import { Highlight } from "./Highlight.tsx";
 import { Screws } from "./shell/Plate.tsx";
-import { OPTION_BASE, OPTION_TONE, optionState } from "./chapter/options.ts";
+import { ChoiceList, toggleChoice } from "./chapter/ChoiceList.tsx";
 
 type Phase = "menu" | "run" | "result";
 type Mode = "practice" | "exam";
@@ -37,7 +41,10 @@ export function QuizView() {
   const [mode, setMode] = useState<Mode>("practice");
   const [questions, setQuestions] = useState<Question[]>([]);
   const [idx, setIdx] = useState(0);
-  const [answers, setAnswers] = useState<(number | null)[]>([]);
+  /** Picked options per question ([] = not answered). */
+  const [answers, setAnswers] = useState<number[][]>([]);
+  /** Practice only: the answer was checked and the explanation is shown. */
+  const [locked, setLocked] = useState<boolean[]>([]);
   const [secondsLeft, setSecondsLeft] = useState(EXAM_SECONDS);
 
   const recordAnswer = useProgress((s) => s.recordAnswer);
@@ -48,8 +55,9 @@ export function QuizView() {
   const startList = (qs: Question[], m: Mode) => {
     setMode(m);
     // shuffle options once per run, so Back / Next and the result see the same order
-    setQuestions(qs.map(withShuffledOptions));
-    setAnswers(Array(qs.length).fill(null));
+    setQuestions(qs.map(shuffleQuestion));
+    setAnswers(qs.map(() => []));
+    setLocked(qs.map(() => false));
     setIdx(0);
     setSecondsLeft(EXAM_SECONDS);
     setPhase("run");
@@ -73,17 +81,20 @@ export function QuizView() {
     return () => clearTimeout(t);
   }, [phase, mode, secondsLeft]);
 
+  /** Practice: show the explanation and count the answer. */
+  const check = (sel: number[]) => {
+    const qq = questions[idx];
+    setLocked((l) => l.map((v, i) => (i === idx ? true : v)));
+    const correct = isRight(qq, sel);
+    recordAnswer(qq.topic, correct);
+    markMissed(qq.id, correct);
+  };
+
   const answer = (optIdx: number) => {
-    setAnswers((a) => {
-      const next = [...a];
-      next[idx] = optIdx;
-      return next;
-    });
-    if (mode === "practice") {
-      const correct = optIdx === questions[idx].answer;
-      recordAnswer(questions[idx].topic, correct);
-      markMissed(questions[idx].id, correct);
-    }
+    const sel = toggleChoice(questions[idx], answers[idx], optIdx);
+    setAnswers((a) => a.map((v, i) => (i === idx ? sel : v)));
+    // single choice in practice: a click is the answer
+    if (mode === "practice" && !isMulti(questions[idx])) check(sel);
   };
 
   const finish = () => {
@@ -91,7 +102,7 @@ export function QuizView() {
       const byTopic: Partial<Record<ExamTopic, TopicStat>> = {};
       let score = 0;
       questions.forEach((qq, i) => {
-        const correct = answers[i] === qq.answer;
+        const correct = isRight(qq, answers[i]);
         if (correct) score++;
         const prev = byTopic[qq.topic] ?? { seen: 0, correct: 0 };
         byTopic[qq.topic] = { seen: prev.seen + 1, correct: prev.correct + (correct ? 1 : 0) };
@@ -112,7 +123,8 @@ export function QuizView() {
   const cur = questions[idx];
   const picked = answers[idx];
   const isLast = idx === questions.length - 1;
-  const feedback = mode === "practice" && picked !== null;
+  const feedback = mode === "practice" && locked[idx];
+  const canCheck = mode === "practice" && isMulti(cur) && !feedback && picked.length === cur.answer.length;
 
   return (
     <div className="mx-auto max-w-[760px] px-4 pb-24 pt-8 sm:px-6">
@@ -146,22 +158,19 @@ export function QuizView() {
         )}
         <p className="mb-5 text-[18px] font-medium leading-snug text-ink">{cur.q}</p>
 
-        <div className="flex flex-col gap-2">
-          {cur.options.map((opt, i) => {
-            const tone = feedback
-              ? OPTION_TONE[optionState(i, picked, cur.answer)]
-              : mode === "exam" && picked === i
-                ? "border-copper bg-copper/10 text-ink"
-                : OPTION_TONE.idle;
-            return (
-              <button key={i} disabled={feedback} onClick={() => answer(i)} className={`${OPTION_BASE} ${tone}`}>
-                {opt}
-              </button>
-            );
-          })}
-        </div>
+        <ChoiceList q={cur} selected={picked} revealed={feedback} onToggle={answer} />
 
-        {feedback && <Explanation q={cur} correct={picked === cur.answer} />}
+        {mode === "practice" && isMulti(cur) && !feedback && (
+          <button
+            onClick={() => check(picked)}
+            disabled={!canCheck}
+            className="mt-4 border border-copper px-4 py-2 text-[14px] text-copper hover:bg-copper hover:text-bg disabled:opacity-30"
+          >
+            Check the answer
+          </button>
+        )}
+
+        {feedback && <Explanation q={cur} correct={isRight(cur, picked)} />}
       </div>
 
       <div className="mt-6 flex items-center justify-between">
@@ -179,7 +188,7 @@ export function QuizView() {
         ) : (
           <button
             onClick={() => setIdx((i) => i + 1)}
-            disabled={mode === "practice" && picked === null}
+            disabled={mode === "practice" && !feedback}
             className="bg-copper px-5 py-2.5 text-[14px] font-semibold text-bg hover:opacity-90 disabled:opacity-30"
           >
             Next →
@@ -207,7 +216,8 @@ function Menu({
       <h1 className="mt-2 text-[32px] font-bold leading-tight text-ink sm:text-[38px]">Test yourself like on exam day</h1>
       <p className="mt-3 max-w-[64ch] text-[16px] leading-relaxed text-ink-muted">
         Questions come from the whole pool of {QUIZ_BANK.length} ({SCENARIO_COUNT} scenarios, {CODE_COUNT} code
-        reading), weighted like the exam blueprint. Every run is a new set. They are written for practice, not taken from
+        reading, {MULTI_COUNT} "choose 2 or 3"), weighted like the exam blueprint. A "choose N" question counts only
+        when you pick all the right options. Every run is a new set. They are written for practice, not taken from
         the real exam.
       </p>
 
@@ -353,24 +363,24 @@ function Result({
   onRestart,
 }: {
   questions: Question[];
-  answers: (number | null)[];
+  answers: number[][];
   mode: Mode;
   onRestart: () => void;
 }) {
   const goChapter = useAppStore((s) => s.goChapter);
-  const score = questions.reduce((acc, qq, i) => acc + (answers[i] === qq.answer ? 1 : 0), 0);
+  const score = questions.reduce((acc, qq, i) => acc + (isRight(qq, answers[i]) ? 1 : 0), 0);
   const pct = Math.round((score / questions.length) * 100);
 
   const byTopic = useMemo(() => {
     const m: Partial<Record<ExamTopic, TopicStat>> = {};
     questions.forEach((qq, i) => {
       const prev = m[qq.topic] ?? { seen: 0, correct: 0 };
-      m[qq.topic] = { seen: prev.seen + 1, correct: prev.correct + (answers[i] === qq.answer ? 1 : 0) };
+      m[qq.topic] = { seen: prev.seen + 1, correct: prev.correct + (isRight(qq, answers[i]) ? 1 : 0) };
     });
     return m;
   }, [questions, answers]);
 
-  const wrong = questions.filter((qq, i) => answers[i] !== qq.answer);
+  const wrong = questions.filter((qq, i) => !isRight(qq, answers[i]));
 
   return (
     <div className="mx-auto max-w-[760px] px-4 pb-24 pt-10 sm:px-6">
@@ -414,7 +424,10 @@ function Result({
                   </pre>
                 )}
                 <p className="text-[15px] font-medium text-ink">{qq.q}</p>
-                <p className="mt-1.5 text-[14px] text-emerald-300">Right answer: {qq.options[qq.answer]}</p>
+                <p className="mt-1.5 text-[14px] text-emerald-300">
+                  {isMulti(qq) ? "Right answers: " : "Right answer: "}
+                  {qq.answer.map((a) => qq.options[a]).join(" · ")}
+                </p>
                 <p className="mt-1.5 text-[14px] leading-relaxed text-ink-muted">
                   {qq.explanation}
                   {qq.layerIndex !== undefined && (

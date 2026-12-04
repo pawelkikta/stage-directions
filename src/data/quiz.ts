@@ -18,7 +18,8 @@ export interface Question {
   /** pxr (Python) snippet shown above the question. */
   code?: string;
   options: string[];
-  answer: number;
+  /** Indices of the right options. One = single choice; more = "choose N" (all needed). */
+  answer: number[];
   explanation: string;
 }
 
@@ -37,7 +38,7 @@ const q = (
   layerIndex,
   q: question,
   options,
-  answer,
+  answer: [answer],
   explanation,
 });
 
@@ -56,7 +57,7 @@ const qs = (
   layerIndex,
   q: question,
   options,
-  answer,
+  answer: [answer],
   explanation,
 });
 
@@ -77,9 +78,46 @@ const qc = (
   q: question,
   code,
   options,
-  answer,
+  answer: [answer],
   explanation,
 });
+
+/** A multiple-response question: "choose N", where N = answers.length (all needed for a point). */
+const qm = (
+  topic: ExamTopic,
+  layerIndex: number,
+  kind: Question["kind"],
+  question: string,
+  options: string[],
+  answers: number[],
+  explanation: string,
+  code?: string,
+): Question => ({
+  id: `q${qid++}`,
+  topic,
+  kind,
+  layerIndex,
+  q: question,
+  code,
+  options,
+  answer: answers,
+  explanation,
+});
+
+/** True when the question asks for more than one option. */
+export const isMulti = (qq: Question) => qq.answer.length > 1;
+
+/** All-or-nothing: the picked set must equal the right set. */
+export function isRight(qq: Question, picked: readonly number[] | null): boolean {
+  if (!picked || picked.length !== qq.answer.length) return false;
+  return qq.answer.every((a) => picked.includes(a));
+}
+
+/** A copy with shuffled options; `answer` still points to the right ones. */
+export function shuffleQuestion(qq: Question): Question {
+  const order = shuffle(qq.options.map((_, i) => i));
+  return { ...qq, options: order.map((i) => qq.options[i]), answer: qq.answer.map((a) => order.indexOf(a)) };
+}
 
 export const QUIZ_BANK: Question[] = [
   /* ---------------- Composition (23%) ---------------- */
@@ -1388,6 +1426,147 @@ print(attr.GetBaseName(), attr.GetNamespace())`,
       "No - Furniture with no kind breaks the hierarchy",
     ],
     2, "The model hierarchy must be unbroken: every ancestor of a model must be a group or an assembly. Furniture with no kind breaks the chain - it needs kind = group."),
+  /* ================= Multiple response ("choose N") =================
+   * The real exam has questions with two or three right options. All of
+   * them must be picked for the point. Added at the end, so older ids stay.
+   */
+
+  /* Composition */
+  qm("Composition", 3, "recall", "Which of these are composition arcs? (Choose 3)",
+    ["Inherits", "Specializes", "Payloads", "Kind", "Purpose"],
+    [0, 1, 2], "Inherits, Specializes and Payloads are arcs (the I, S and P of LIVERPS). Kind and purpose are metadata / an attribute - they do not compose anything."),
+  qm("Composition", 3, "recall", "Which arcs are weaker than References in LIVERPS? (Choose 2)",
+    ["Payloads", "Specializes", "Inherits", "Variants", "Local"],
+    [0, 1], "L-I-V-E-R-P-S: after R come only P (Payloads) and S (Specializes). Local, Inherits and Variants are all stronger than References."),
+  qm("Composition", 3, "scenario", "Which statements about variant sets are true? (Choose 2)",
+    ["A variant selection is an opinion, so a stronger layer can override it",
+     "Opinions inside an unselected variant do not reach the composed stage",
+     "A prim can have only one variant set",
+     "A variant cannot contain a payload"],
+    [0, 1], "The selection composes like any opinion, and only the selected variant contributes. A prim can have many variant sets, and a variant can hold references and payloads (a common way to switch heavy geometry)."),
+  qm("Composition", 3, "code", "Which calls author a reference on `prim`? (Choose 2)",
+    ['prim.GetReferences().AddReference("asset.usd")',
+     'prim.GetReferences().SetReferences([Sdf.Reference("asset.usd")])',
+     'stage.GetRootLayer().subLayerPaths.append("asset.usd")',
+     'prim.GetPayloads().AddPayload("asset.usd")'],
+    [0, 1], "Both go through UsdReferences. subLayerPaths adds a sublayer to the layer stack (Local), and AddPayload authors a payload - a different arc."),
+
+  /* Data Exchange */
+  qm("Data Exchange", 6, "scenario", "You flatten a stage into one layer. Which statements are true? (Choose 2)",
+    ["The result has no references, payloads or variant sets left",
+     "Variants that were not selected are lost",
+     "Time samples are averaged into default values",
+     "The output must be a .usdz file"],
+    [0, 1], "Flatten writes the composed result: the arcs disappear and only the selected variant survives. Time samples stay time samples, and the output can be any USD format."),
+  qm("Data Exchange", 6, "scenario", "A converter must make sure other tools read the geometry at the right size and the right way up. Which stage metadata does it set? (Choose 2)",
+    ["metersPerUnit", "upAxis", "timeCodesPerSecond", "documentation"],
+    [0, 1], "metersPerUnit gives the scale (0.01 = centimeters), upAxis gives Y or Z up. timeCodesPerSecond is about time, documentation is only a comment."),
+  qm("Data Exchange", 6, "recall", "Which statements about a .usdz package are true? (Choose 2)",
+    ["It is a zip archive with no compression",
+     "The first file in the archive is the root USD layer",
+     "It can hold any file type, executables included",
+     "Its files must be compressed with deflate"],
+    [0, 1], "usdz is an uncompressed, aligned zip so files can be read in place, and the first file is the layer that opens. Only a fixed list of file types is allowed (USD layers, some image and audio formats)."),
+
+  /* Pipeline Development */
+  qm("Pipeline Development", 7, "scenario", "A script writes thousands of attributes and is slow. Which changes help? (Choose 2)",
+    ["Wrap the edits in an Sdf.ChangeBlock",
+     "Author at the Sdf level (layer and specs) instead of through Usd prims",
+     "Call stage.Save() after every attribute",
+     "Open the stage with Usd.Stage.LoadAll"],
+    [0, 1], "A ChangeBlock sends one batch of change notices instead of one per edit, and Sdf authoring skips per-edit recomposition. Saving often only adds disk writes; LoadAll loads more payloads, it does not speed up writing."),
+  qm("Pipeline Development", 1, "code", "Which statements about the edit target are true? (Choose 2)",
+    ["It decides which layer new opinions are written to",
+     "variantSet.GetVariantEditContext() makes edits go inside the selected variant",
+     "Changing it changes which opinions win",
+     "It is saved in the root layer"],
+    [0, 1], "The edit target only says where edits go - a layer, or a variant through GetVariantEditContext(). It does not change the strength order, and it is a session setting, not data in a file."),
+  qm("Pipeline Development", 7, "recall", "Which ways make USD find your plugin? (Choose 2)",
+    ["Put its folder in the PXR_PLUGINPATH_NAME environment variable",
+     "Call Plug.Registry().RegisterPlugins(path) before you use it",
+     "Copy plugInfo.json next to the .usda file that uses it",
+     "Add the plugInfo.json folder to PYTHONPATH"],
+    [0, 1], "USD reads plugInfo.json from the paths in PXR_PLUGINPATH_NAME at start, or from a path you register at run time. It does not look next to scene files or on PYTHONPATH."),
+
+  /* Data Modeling */
+  qm("Data Modeling", 2, "recall", "Which are concrete (typed, instantiable) schemas? (Choose 2)",
+    ["Mesh", "Xform", "Gprim", "CollectionAPI"],
+    [0, 1], "Mesh and Xform can be a prim type (def Mesh). Gprim is abstract (a base class), and CollectionAPI is an applied API schema."),
+  qm("Data Modeling", 1, "recall", "Which are valid primvar interpolation values? (Choose 3)",
+    ["constant", "faceVarying", "vertex", "perFace", "smooth"],
+    [0, 1, 2], "The valid values are constant, uniform, varying, vertex and faceVarying. Per-face data is 'uniform'; 'perFace' and 'smooth' do not exist."),
+  qm("Data Modeling", 1, "recall", "Which statements about attributes and relationships are true? (Choose 2)",
+    ["A relationship holds paths to prims or properties",
+     "An attribute can have time samples, a relationship cannot",
+     "A relationship has a value type such as float3",
+     "Attributes cannot have connections"],
+    [0, 1], "Relationships store targets (paths), not typed values, and they are not time-varying. Attributes have a value type and can also have connections (as in shading networks)."),
+
+  /* Debugging */
+  qm("Debugging", 7, "code", "Which calls help you see where an attribute value comes from? (Choose 2)",
+    ["attr.GetResolveInfo()", "attr.GetPropertyStack()", "stage.Reload()", "layer.Clear()"],
+    [0, 1], "GetResolveInfo() tells you the source of the value (default, time samples, fallback...), GetPropertyStack() lists every spec with an opinion, strongest first. Reload and Clear change the data."),
+  qm("Debugging", 7, "code", "Which turn on Tf debug output? (Choose 2)",
+    ["Set the TF_DEBUG environment variable, e.g. TF_DEBUG=PCP_PRIM_INDEX",
+     'Tf.Debug.SetDebugSymbolsByName("PCP_*", True)',
+     "Set USD_LOG_LEVEL=debug",
+     "Usd.Stage.SetDebug(True)"],
+    [0, 1], "Tf debug codes are switched on with the TF_DEBUG variable before start, or from code with Tf.Debug. The other two do not exist."),
+  qm("Debugging", 7, "scenario", "A referenced asset does not show up on the stage. Which are likely causes? (Choose 3)",
+    ["The asset path does not resolve",
+     "The referenced layer has no defaultPrim and the reference names no prim",
+     "The prim path in the reference points to a prim that does not exist",
+     "The asset is .usda instead of .usdc",
+     "References are weaker than payloads"],
+    [0, 1, 2], "All three are composition errors - stage.GetCompositionErrors() reports them. The file format does not matter, and references are in fact stronger than payloads."),
+
+  /* Content Aggregation */
+  qm("Content Aggregation", 5, "scenario", "Which statements about native instancing (instanceable = true) are true? (Choose 2)",
+    ["Instances with the same composition share one prototype",
+     "You cannot author edits on the prims under an instance (instance proxies)",
+     "Each instance can have its own overrides inside the instanced subtree",
+     "instanceable works only together with a PointInstancer"],
+    [0, 1], "Instances share a prototype, so the subtree is read-only through instance proxies. To change one, override on the instance prim itself or make it not instanceable. Native instancing and PointInstancer are separate systems."),
+  qm("Content Aggregation", 4, "recall", "Which kinds can contain other models? (Choose 2)",
+    ["group", "assembly", "component", "subcomponent"],
+    [0, 1], "group and assembly are the model kinds that hold models. A component is a leaf model - it cannot contain other models; subcomponent marks a part inside a component."),
+
+  /* Visualization */
+  qm("Visualization", 2, "recall", "Which are valid values of the purpose attribute? (Choose 3)",
+    ["render", "proxy", "guide", "hidden", "preview"],
+    [0, 1, 2], "purpose is default, render, proxy or guide. For hiding you use visibility (invisible), and 'preview' is not a purpose."),
+  qm("Visualization", 2, "recall", "Which statements about UsdPreviewSurface are true? (Choose 2)",
+    ["It is the portable material most viewers and renderers can read",
+     "It reads textures through UsdUVTexture shader nodes",
+     "It has a subsurface scattering model",
+     "It replaces MaterialX"],
+    [0, 1], "UsdPreviewSurface is a small, portable surface with textures through UsdUVTexture. It has no subsurface, and it lives next to MaterialX, not in its place."),
+
+  /* Customizing USD */
+  qm("Customizing USD", 7, "recall", "Which are jobs of an asset resolver (ArResolver)? (Choose 3)",
+    ["Turn an asset path into a resolved path",
+     "Make an identifier from a relative path and its anchor",
+     "Open the resolved asset for reading",
+     "Compose layers in LIVERPS order",
+     "Choose variant fallbacks"],
+    [0, 1, 2], "Resolve, CreateIdentifier and OpenAsset are core ArResolver methods. Composition (Pcp) and variant fallbacks are not the resolver's job."),
+  qm("Customizing USD", 7, "recall", "Which statements about a codeless schema are true? (Choose 2)",
+    ["It needs no C++ build: plugInfo.json and generatedSchema.usda are enough",
+     "You generate it with usdGenSchema and skipCodeGeneration = true",
+     "It cannot be used from Python",
+     "It changes the LIVERPS strength order"],
+    [0, 1], "With skipCodeGeneration usdGenSchema writes only the schema files, which USD loads at run time. You use it through the generic API (also in Python); schemas never change composition strength."),
+
+  /* Customizing USD - checked on USD 25.08 */
+  qs("Customizing USD", 7,
+    "You register a codeless schema made by usdGenSchema. ApplyAPI and HasAPI return True, but the schema's attribute returns None instead of its default value. What is the most likely cause?",
+    [
+      "plugInfo.json still has the @PLUG_INFO_ROOT@ / @PLUG_INFO_RESOURCE_PATH@ placeholders, so generatedSchema.usda is not found",
+      "A codeless schema cannot have default values - only compiled schemas can",
+      "Default values appear only after the stage is saved and opened again",
+    ],
+    0, "usdGenSchema writes plugInfo.json for a build system, which fills in the placeholders. Without that, the type registers but the prim definition is empty. Set Root and ResourcePath to \".\" and LibraryPath to \"\" - then the default comes from the schema."),
+
 ];
 
 /* --- bank statistics ---------------------------------------------------- */
@@ -1402,6 +1581,8 @@ export const BANK_BY_TOPIC = QUIZ_BANK.reduce(
 export const SCENARIO_COUNT = QUIZ_BANK.filter((x) => x.kind === "scenario").length;
 export const CODE_COUNT = QUIZ_BANK.filter((x) => x.kind === "code").length;
 export const RECALL_COUNT = QUIZ_BANK.length - SCENARIO_COUNT - CODE_COUNT;
+
+export const MULTI_COUNT = QUIZ_BANK.filter(isMulti).length;
 
 /** The pool of pxr code questions - for the code drill. */
 export const CODE_QUESTIONS = QUIZ_BANK.filter((x) => x.kind === "code");
