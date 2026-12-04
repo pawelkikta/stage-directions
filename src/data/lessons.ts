@@ -2521,6 +2521,174 @@ const L7: Lesson = {
         "proxy\"*, and it applies in all scenes. An explicit selection always " +
         "beats the fallback.",
     },
+    { kind: "heading", text: "Plugins with code: resolvers, file formats, Hydra" },
+    {
+      kind: "prose",
+      md:
+        "Kinds, codeless schemas and variant fallbacks need no compiler. Three extension " +
+        "points do: an **asset resolver** (`ArResolver`), a **file format** (`SdfFileFormat`) " +
+        "and a **Hydra scene index** (`HdSceneIndexPlugin`). They are C++ classes built into a " +
+        "DLL, but they enter USD through the same door - a `plugInfo.json`, now with " +
+        "`\"Type\": \"library\"` and a `LibraryPath`. The USD binary package ships built " +
+        "examples in `share/usd/examples/plugin`, so you can try them with no compiler:",
+    },
+    {
+      kind: "code",
+      caption: "`usdResolverExample/resources/plugInfo.json` - from the USD 25.08 package",
+      code:
+        '{\n' +
+        '    "Plugins": [{\n' +
+        '        "Info": {\n' +
+        '            "Types": {\n' +
+        '                "UsdResolverExampleResolver": {\n' +
+        '                    "bases": ["ArResolver"],\n' +
+        '                    "uriSchemes": ["asset"],\n' +
+        '                    "implementsContexts": true\n' +
+        '                }\n' +
+        '            }\n' +
+        '        },\n' +
+        '        "LibraryPath": "../usdResolverExample.dll",\n' +
+        '        "Name": "usdResolverExample",\n' +
+        '        "ResourcePath": "resources",\n' +
+        '        "Root": "..",\n' +
+        '        "Type": "library"\n' +
+        '    }]\n' +
+        '}',
+    },
+    {
+      kind: "callout",
+      tone: "myth",
+      title: "PXR_PLUGINPATH_NAME does not search subfolders",
+      md:
+        "Point it at `share/usd/examples/plugin` and **nothing** registers - with no warning. " +
+        "USD reads `plugInfo.json` only from the folders you list, so each entry must be the " +
+        "folder that holds the file: `.../usdResolverExample/resources`. And set the variable " +
+        "**before** you import `pxr`: plugin paths and settings such as " +
+        "`USD_RESOLVER_EXAMPLE_ASSET_DIR` are read once. A value set later in the same process " +
+        "is ignored.",
+    },
+    { kind: "heading", text: "A custom asset resolver: versions without editing the scene" },
+    {
+      kind: "prose",
+      md:
+        "The example resolver handles paths with the **`asset:`** URI scheme. In " +
+        "`asset:Chair/{$VERSION}/Chair.usda` it replaces `{$VERSION}` with the version from a " +
+        "`versions.json` file (or `latest`), and looks for the file under " +
+        "`USD_RESOLVER_EXAMPLE_ASSET_DIR`. The shot never names a version - so a department can " +
+        "switch the whole shot to another version of an asset without touching a scene file:",
+    },
+    {
+      kind: "code",
+      caption: "One reference in the shot, three versions in the library (the Run step of this chapter)",
+      code:
+        'def "Chair" (\n' +
+        '    prepend references = @asset:Chair/{$VERSION}/Chair.usda@\n' +
+        ')\n\n' +
+        'library/Chair/1/Chair.usda        height = 80\n' +
+        'library/Chair/2/Chair.usda        height = 95\n' +
+        'library/Chair/latest/Chair.usda   height = 99',
+    },
+    {
+      kind: "code",
+      caption: "What USD 25.08 returns",
+      code:
+        "no versions.json                          : 99.0\n" +
+        "versions.json = {\"Chair\": \"2\"}           : 95.0\n" +
+        "resolved path                             : asset:Chair/2/Chair.usda\n" +
+        "{\"Chair\": \"1\"} + RefreshContext, same stage: 80.0",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "What a resolver controls",
+      md:
+        "**Which paths it handles.** A resolver with `uriSchemes` gets only paths with its " +
+        "scheme; plain file paths still go to the default resolver.\n" +
+        "**What a resolved path is.** Here it is `asset:Chair/2/Chair.usda` - still a URI, not " +
+        "a file path. Only the resolver's `OpenAsset` turns it into bytes, so a resolver can " +
+        "read from a database or a server.\n" +
+        "**The context.** The version table is the resolver **context**. By default it comes " +
+        "from `versions.json` next to the root layer; you can also pass one to " +
+        "`Usd.Stage.Open(path, context)`. After the table changes, " +
+        "`Ar.GetResolver().RefreshContext(context)` updates an **open** stage - no reopen.",
+    },
+    { kind: "heading", text: "Geometry made in memory: a file format plugin" },
+    {
+      kind: "prose",
+      md:
+        "A file format plugin decides how a file becomes a layer. It does not have to read " +
+        "anything: the dancing-cubes example **generates** the layer from parameters. The " +
+        "parameters live in the scene as metadata, and the payload points to an anonymous " +
+        "file with the plugin's extension:",
+    },
+    {
+      kind: "code",
+      caption: "`dancingCubes.usda` - from the USD 25.08 package (shortened)",
+      code:
+        'def "Root" (\n' +
+        '    references = </Params>\n' +
+        '    payload = @anon:dummy:cubes.usddancingcubesexample@\n' +
+        ')\n{\n}\n\n' +
+        'def "Params" (\n' +
+        '    Usd_DCE_Params = {\n' +
+        '        int perSide = 15\n' +
+        '        int numFrames = 200\n' +
+        '        ...\n' +
+        '    }\n' +
+        ')',
+    },
+    {
+      kind: "code",
+      caption: "What USD 25.08 composes",
+      code:
+        "cubes            : 3375          (15 x 15 x 15, each with 200 time samples)\n" +
+        "layer on disk    : False\n" +
+        "format arguments : {'perSide': '15', 'geomType': 'Cube', 'numFrames': '200', ...}\n" +
+        "perSide = 3      : 27 cubes      (the layer is generated again)\n" +
+        "variant sphere   : 27 spheres",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "Metadata in, a layer out",
+      md:
+        "USD turns the `Usd_DCE_Params` metadata into **file format arguments** - you see them " +
+        "in the layer's identifier after `SDF_FORMAT_ARGS:`. Change a parameter and the " +
+        "plugin builds a **new** layer; nothing is written to disk. This is how procedural " +
+        "content (crowds, scattering) is made in memory. File format plugins also read " +
+        "foreign formats: in 25.08 Alembic (`UsdAbcAlembicFileFormat`) and MaterialX " +
+        "(`UsdMtlxFileFormat`) are file format plugins too.",
+    },
+    { kind: "heading", text: "Hydra scene index plugins" },
+    {
+      kind: "prose",
+      md:
+        "Between the scene and the renderer, Hydra keeps a chain of **scene indices**. Each " +
+        "one can add, remove or change what the renderer gets - without changing the USD " +
+        "data. A scene index **plugin** adds a link to that chain. It is registered in " +
+        "`plugInfo.json` with the base `HdSceneIndexPlugin`, and `loadWithRenderer` says for " +
+        "which renderer it loads. In USD 25.08 Storm registers ten of its own (for example " +
+        "`HdSt_ImplicitSurfaceSceneIndexPlugin`, which turns a `Cube` or `Sphere` into a mesh " +
+        "for drawing). There are no Python bindings for Hydra scene indices in 25.08 - this " +
+        "plugin is always C++.",
+    },
+    {
+      kind: "callout",
+      tone: "exam",
+      title: "A compiled plugin belongs to one USD version",
+      md:
+        "`pxr.h` puts all of USD in a namespace with the version in its name: " +
+        "`pxrInternal_v0_25_8__pxrReserved__` (`PXR_VERSION 2508`). A plugin calls USD " +
+        "through these names - the example resolver DLL links only symbols such as " +
+        "`ArResolver` in `pxrInternal_v0_25_8__pxrReserved__`. In another USD version those " +
+        "symbols do not exist, so you **build the plugin again for every USD version** you " +
+        "ship it with.\n" +
+        "You build against the target USD with CMake: `find_package(pxr)` reads " +
+        "`pxrConfig.cmake` from that USD build. The same file lists what USD itself was built " +
+        "with - in this package TBB 2020.3, OpenSubdiv 3.6.0, MaterialX, Imath and Python 3 - " +
+        "and your plugin must use the same ones. To build USD itself with its dependencies, " +
+        "OpenUSD has the `build_usd.py` script.",
+    },
     {
       kind: "prose",
       md:
