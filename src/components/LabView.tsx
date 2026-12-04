@@ -8,6 +8,8 @@ import {
   LAB_STUDIO_TREE,
   LAB_CUSTOM_INTRO,
   LAB_CUSTOM_STEPS,
+  LAB_PROFILE_INTRO,
+  LAB_PROFILE_STEPS,
   LAB_GUI_TRACKS,
   LAB_GUI_VERDICT,
   LAB_REALITY,
@@ -324,6 +326,7 @@ export function LabView() {
     { title: "Track 2 · Studio: what it looks like in real production", intro: LAB_STUDIO_INTRO, steps: LAB_STUDIO_STEPS, tree: LAB_STUDIO_TREE },
     { title: "Track 3 · Customizing: extending USD without compiling", intro: LAB_CUSTOM_INTRO, steps: LAB_CUSTOM_STEPS },
     { title: "Track 4 · Converter: from a source file to .usdz", intro: LAB_CONVERTER_INTRO, steps: LAB_CONVERTER_STEPS },
+    { title: "Track 5 · Profiling: what a stage costs", intro: LAB_PROFILE_INTRO, steps: LAB_PROFILE_STEPS },
   ];
   const allSteps = tracks.flatMap((t) => t.steps);
   const doneCount = allSteps.filter((s) => labDone[s.id]).length;

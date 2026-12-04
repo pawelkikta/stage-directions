@@ -1567,6 +1567,56 @@ print(attr.GetBaseName(), attr.GetNamespace())`,
     ],
     0, "usdGenSchema writes plugInfo.json for a build system, which fills in the placeholders. Without that, the type registers but the prim definition is empty. Set Root and ResourcePath to \".\" and LibraryPath to \"\" - then the default comes from the schema."),
 
+  /* Debugging - profiling and diagnostics, checked on USD 25.08 */
+  qs("Debugging", 7,
+    "A tool opens a shot with Usd.Stage.LoadNone. The shot has 50 props, each a payload. stage.Traverse() returns only /World. Why?",
+    [
+      "Traverse() skips prims whose payload is not loaded - TraverseAll() still sees the 50 props",
+      "LoadNone deletes the payload prims from the stage",
+      "Traverse() returns only prims with a kind",
+    ],
+    0, "The default Traverse() predicate includes 'is loaded'. With LoadNone the payload prims exist (TraverseAll finds them), but their contents are not composed. In the chapter's Run step: 1 prim with Traverse, 51 with TraverseAll, 1051 with LoadAll."),
+  qm("Debugging", 7, "scenario",
+    "Which edits make USD recompose a subtree (a resync), not only report a changed value? (Choose 2)",
+    ["Loading a payload with stage.Load(path)",
+     "Adding a reference to a prim",
+     "Setting a new default value on an attribute",
+     "Setting a time sample on an attribute"],
+    [0, 1], "Loading a payload and adding a reference change what the prim is made of, so USD recomposes it (GetResyncedPaths). A new value or time sample is an info-only change (GetChangedInfoOnlyPaths) - much cheaper."),
+  qc("Debugging", 7,
+    `with Sdf.ChangeBlock():
+    for prim in props:          # 10 prims
+        prim.GetAttribute("weight").Set(2.0)`,
+    "How many Usd.Notice.ObjectsChanged notices does this send?",
+    ["10 - one per edit", "1 - with 10 changed paths", "0 - a ChangeBlock sends no notices"],
+    1, "A ChangeBlock collects the edits and sends one notice at the end, with all 10 paths in it. Without the block you get 10 notices, and every listener (Hydra, usdview) reacts 10 times."),
+  qs("Debugging", 7,
+    "A publish script wraps Usd.Stage.Open in Tf.Error.Mark(). The scene has a reference to a file that does not exist, but the mark stays clean. Why, and what helps?",
+    [
+      "A missing reference is a warning, not an error - collect warnings with UsdUtils.CoalescingDiagnosticDelegate",
+      "Tf.Error.Mark only works in C++, never in Python",
+      "Missing references are reported only when you save the stage",
+    ],
+    0, "Composition problems are reported as warnings, so the error mark has nothing in it. A diagnostic delegate receives warnings too: CoalescingDiagnosticDelegate collects them, and the script can report them or fail the publish. (stage.GetCompositionErrors() also lists them.)"),
+  q("Debugging", 7, "In a Trace report, a function shows 28 ms inclusive and 1 ms exclusive. What does it mean?",
+    ["It spent 28 ms in itself and 1 ms in what it calls",
+     "Most of the 28 ms is spent in the functions it calls, only 1 ms in its own code",
+     "It was called 28 times, 1 time on the main thread"],
+    1, "Inclusive = the function plus everything it calls; exclusive = its own code only. Follow the tree down to where a large inclusive time becomes a large exclusive time - that is where the work is."),
+  q("Debugging", 7, "How do you trace a whole USD program without changing its code?",
+    ["Set PXR_ENABLE_GLOBAL_TRACE=1 - the collector is on from the start, and the report prints at exit",
+     "Set TF_DEBUG=TRACE",
+     "Start the program with usdview --trace"],
+    0, "PXR_ENABLE_GLOBAL_TRACE turns on the Trace collector when the process starts. TF_DEBUG switches on debug messages, not timing."),
+  qs("Debugging", 7,
+    "On Windows, a script calls Tf.MallocTag.Initialize() and opens a big stage. Tf.MallocTag.GetTotalBytes() returns 0. What is the most likely explanation?",
+    [
+      "TfMallocTag needs allocator hooks that this build does not have - Initialize() returned False",
+      "The stage really uses no memory until the first render",
+      "GetTotalBytes counts only memory freed since Initialize",
+    ],
+    0, "TfMallocTag hooks the memory allocator, and must start before the memory you measure is allocated. On Windows with USD 25.08 Initialize() returns False and the counts stay 0 - check the return value before you trust the numbers."),
+
 ];
 
 /* --- bank statistics ---------------------------------------------------- */

@@ -2603,7 +2603,7 @@ const L7: Lesson = {
       kind: "callout",
       tone: "tip",
       title: "TF_DEBUG symbols",
-      md: "`Tf.Debug.GetDebugSymbolNames()` gives the full list - in USD 25.08 there are 57 symbols. For composition, `PCP_PRIM_INDEX` is useful, for the resolver `AR_RESOLVER_INIT`, for tracking edits `USD_CHANGES`.",
+      md: "`Tf.Debug.GetDebugSymbolNames()` gives the list. It grows as libraries load: in USD 25.08 it has 47 symbols after `from pxr import Usd`, and 149 once `UsdImagingGL` is loaded too. For composition, `PCP_PRIM_INDEX` is useful, for the resolver `AR_RESOLVER_INIT`, for tracking edits `USD_CHANGES`.",
     },
     {
       kind: "code",
@@ -2649,6 +2649,124 @@ const L7: Lesson = {
         "radical: first, is the prim in `Traverse` at all (`active`, an `over` with no " +
         "`def`, `class`), then `ComputeVisibility()` (it is inherited from ancestors), and " +
         "finally `purpose` against what the renderer draws.",
+    },
+    { kind: "heading", text: "Profiling: where the time goes" },
+    {
+      kind: "prose",
+      md:
+        "On a big scene the question is often not *why is this value wrong* but *why is this " +
+        "slow*. The rule is the same as for composition: **measure first**, then change. " +
+        "`Tf.Stopwatch` gives one number. **Trace** tells you *where* the time went, " +
+        "function by function, with no change to USD itself:",
+    },
+    {
+      kind: "code",
+      caption: "Trace around one stage open",
+      code:
+        "from pxr import Trace, Usd\n\n" +
+        "collector = Trace.Collector()\n" +
+        "collector.enabled = True\n" +
+        "stage = Usd.Stage.Open(\"big_shot.usda\")\n" +
+        "collector.enabled = False\n\n" +
+        "reporter = Trace.Reporter.globalReporter\n" +
+        "reporter.UpdateTraceTrees()\n" +
+        "reporter.Report()                                 # a tree in the console\n" +
+        "reporter.ReportChromeTracingToFile(\"open.json\")  # a timeline for chrome://tracing or Perfetto",
+    },
+    {
+      kind: "code",
+      caption: "What it prints - the top of the tree (one run on USD 25.08, names shortened; your times will differ)",
+      code:
+        "   inclusive    exclusive\n" +
+        "   28.454 ms                    1 samples    Main Thread\n" +
+        "   28.454 ms     1.130 ms       1 samples    | UsdStage::Open\n" +
+        "   16.405 ms     0.030 ms       1 samples    |   SdfLayer::FindOrOpen\n" +
+        "    9.412 ms     8.464 ms       1 samples    |   | SdfLayer::_ComputeInfoToFindOrOpenLayer\n" +
+        "    0.852 ms     0.759 ms       1 samples    |   |   Sdf_FileFormatRegistry::FindByExtension\n" +
+        "    0.026 ms     0.002 ms       1 samples    |   |   | PlugPlugin::_Load [sdf]",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "How to read it - and a trace with no code at all",
+      md:
+        "**Inclusive** is the time in a function and everything it calls; **exclusive** is the " +
+        "time in the function alone. Look for the line where a large inclusive time turns " +
+        "into a large exclusive time - that is where the work happens.\n" +
+        "Look also at `PlugPlugin::_Load`: the **first** open in a process pays for loading " +
+        "plugins. Measure twice and compare the second run, or you profile the start-up, not the scene.\n" +
+        "To trace a whole program without touching its code, set **`PXR_ENABLE_GLOBAL_TRACE=1`**: " +
+        "the collector is on from the start, and the report prints when the program ends.",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "Two costs: what you load, and what you change",
+      md:
+        "**Loading.** In the Run step of this chapter the same shot composes **1051** prims " +
+        "with `LoadAll`, **1** with `LoadNone`, and **22** with a population mask " +
+        "(`Usd.Stage.OpenMasked`) on one prop. Load only what the task needs. A trap: " +
+        "`Traverse()` **skips prims whose payload is not loaded** - use `TraverseAll()` to see them.\n" +
+        "**Changing.** Every edit sends a `Usd.Notice.ObjectsChanged`, and every listener " +
+        "(Hydra, usdview, your tool) reacts to it. A new value is an **info-only** change - cheap. " +
+        "Loading a payload or adding a reference is a **resync** - USD recomposes that " +
+        "subtree. `Sdf.ChangeBlock` turns 10 notices into 1, so wrap batches of edits in it.",
+    },
+    { kind: "heading", text: "Diagnostics: errors, warnings and delegates" },
+    {
+      kind: "prose",
+      md:
+        "USD reports problems through the **Tf diagnostic** system, in three kinds: " +
+        "**errors** (in Python they become a `Tf.ErrorException`), **warnings** and " +
+        "**status** messages. Which kind a problem is decides how your tool sees it. A " +
+        "missing reference is only a **warning**: `Tf.Error.Mark()` stays clean, and the " +
+        "message goes to the console, where a batch job loses it.",
+    },
+    {
+      kind: "code",
+      caption: "Collect warnings instead of reading the console",
+      code:
+        "from pxr import Sdf, Tf, Usd, UsdUtils\n\n" +
+        "delegate = UsdUtils.CoalescingDiagnosticDelegate()\n" +
+        "mark = Tf.Error.Mark()\n\n" +
+        "layer = Sdf.Layer.CreateAnonymous(\".usda\")\n" +
+        "layer.ImportFromString('#usda 1.0\\ndef \"Chair\" (\\n    prepend references = @./chiar.usda@\\n)\\n{\\n}\\n')\n" +
+        "Usd.Stage.Open(layer)\n\n" +
+        "print(\"errors:\", len(mark.GetErrors()))\n" +
+        "for d in delegate.TakeUncoalescedDiagnostics():\n" +
+        "    print(d.diagnosticCodeString, \"-\", d.commentary.split(\" for reference\")[0])",
+    },
+    {
+      kind: "code",
+      caption: "What it prints",
+      code:
+        "errors: 0\n" +
+        "TF_DIAGNOSTIC_WARNING_TYPE - In </Chair>: Could not open asset @chiar.usda@",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "A diagnostic delegate decides where messages go",
+      md:
+        "While a **delegate** is installed, it receives every error, warning and status message. " +
+        "The one above collects them, and they no longer reach the console. A publish script " +
+        "can then list them in its report, or fail when there is a warning. `UsdUtils` has " +
+        "two ready-made delegates: `CoalescingDiagnosticDelegate` (collect, and group repeats) " +
+        "and `ConditionalAbortDiagnosticDelegate` (stop the program on messages that match a " +
+        "filter). A studio that wants messages in its own logging system writes a delegate " +
+        "in C++, derived from `TfDiagnosticMgr::Delegate`.",
+    },
+    {
+      kind: "callout",
+      tone: "myth",
+      title: "TfMallocTag: memory per tag - but not on every platform",
+      md:
+        "`TfMallocTag` counts memory by tag, so you can see what a stage or a layer costs in " +
+        "bytes. It must be switched on with `Tf.MallocTag.Initialize()` **before** the memory " +
+        "you want to measure is allocated, because it hooks the memory allocator. On Windows " +
+        "with USD 25.08 `Initialize()` returns `False` and `GetTotalBytes()` stays at **0** - " +
+        "this tool is for Linux builds. If the numbers are zero, check this first, before " +
+        "you believe the scene costs nothing.",
     },
   ],
   selfCheck: [

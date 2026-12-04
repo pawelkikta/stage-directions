@@ -2387,3 +2387,44 @@ for asset in ["show/assets/chair/chair.usd", "show/assets/table/table.usd"]:
     },
   },
 ];
+
+/* ===========================================================================
+ * Track 5: PROFILING - what a stage costs to open and to change, and how to
+ * collect warnings. Output from USD 25.08 (counts only, no timings, so the
+ * output is the same on every machine).
+ * ======================================================================== */
+
+export const LAB_PROFILE_INTRO =
+  "Debugging is 11% of the exam, and on big scenes the question is often not *why is this " +
+  "value wrong* but *why is this slow*. This track measures with numbers that do not depend " +
+  "on your machine: how many prims a stage composes, how many change notices an edit sends, " +
+  "and which warnings an open produces. Work in a new, empty folder.";
+
+export const LAB_PROFILE_STEPS: LabStep[] = [
+  {
+    id: "profile-stage",
+    title: "What a stage costs - load modes, change notices, collected warnings",
+    goal:
+      "Count what USD really does when you open a big shot and when you edit it, " +
+      "instead of guessing.",
+    tag: "Debugging 11% · profiling",
+    layerIndex: 7,
+    script: "from pxr import Sdf, Tf, Usd, UsdUtils\n\n# A shot: 50 props, each a payload of an asset with 20 parts.\nasset = Sdf.Layer.CreateNew(\"prop.usda\")\nasset.ImportFromString(\n    '#usda 1.0\\n(\\n    defaultPrim = \"Prop\"\\n)\\ndef Xform \"Prop\"\\n{\\n'\n    + \"\".join(f'    def Xform \"Part{i}\"\\n    {{\\n    }}\\n' for i in range(20))\n    + \"}\\n\")\nasset.Save()\nshot = Sdf.Layer.CreateNew(\"big_shot.usda\")\nshot.ImportFromString(\n    '#usda 1.0\\ndef Xform \"World\"\\n{\\n'\n    + \"\".join(f'    def Xform \"Prop{i}\" (\\n        prepend payload = @./prop.usda@\\n    )\\n    {{\\n    }}\\n' for i in range(50))\n    + \"}\\n\")\nshot.Save()\n\nprint(\"1. What you load is what you pay for\")\nfull = Usd.Stage.Open(\"big_shot.usda\", Usd.Stage.LoadAll)\nlight = Usd.Stage.Open(\"big_shot.usda\", Usd.Stage.LoadNone)\nmask = Usd.StagePopulationMask([\"/World/Prop3\"])\nmasked = Usd.Stage.OpenMasked(\"big_shot.usda\", mask)\nprint(\"   LoadAll    :\", len(list(full.Traverse())), \"prims\")\nprint(f\"   LoadNone   : {len(list(light.Traverse()))} prims (TraverseAll: {len(list(light.TraverseAll()))})\")\nprint(\"   OpenMasked :\", len(list(masked.Traverse())), \"prims\")\n\nprint(\"2. What each edit costs - change notices\")\nlog = []\ndef on_change(notice, sender):\n    log.append((len(notice.GetResyncedPaths()), len(notice.GetChangedInfoOnlyPaths())))\nlistener = Tf.Notice.Register(Usd.Notice.ObjectsChanged, on_change, light)\nprops = [light.GetPrimAtPath(f\"/World/Prop{i}\") for i in range(10)]\nfor p in props:\n    p.CreateAttribute(\"weight\", Sdf.ValueTypeNames.Double)\nlog.clear()\nfor p in props:\n    p.GetAttribute(\"weight\").Set(1.0)\nprint(\"   10 x Set, no block        :\", len(log), \"notices, each (resync, info-only) =\", log[0])\nlog.clear()\nwith Sdf.ChangeBlock():\n    for p in props:\n        p.GetAttribute(\"weight\").Set(2.0)\nprint(\"   10 x Set, in ChangeBlock  :\", len(log), \"notice  =\", log[0])\nlog.clear()\nlight.Load(\"/World/Prop0\")\nprint(\"   Load one payload          :\", len(log), \"notice  =\", log[0])\n\nprint(\"3. Warnings you can collect instead of reading the console\")\ndelegate = UsdUtils.CoalescingDiagnosticDelegate()\nmark = Tf.Error.Mark()\nbroken = Sdf.Layer.CreateAnonymous(\".usda\")\nbroken.ImportFromString('#usda 1.0\\ndef \"Chair\" (\\n    prepend references = @./chiar.usda@\\n)\\n{\\n}\\n')\nUsd.Stage.Open(broken)\nprint(\"   Tf errors      :\", len(mark.GetErrors()))\nfor d in delegate.TakeUncoalescedDiagnostics():\n    print(\"   captured       :\", d.diagnosticCodeString, \"-\", d.commentary.split(\" for reference\")[0])",
+    expect: "1. What you load is what you pay for\n   LoadAll    : 1051 prims\n   LoadNone   : 1 prims (TraverseAll: 51)\n   OpenMasked : 22 prims\n2. What each edit costs - change notices\n   10 x Set, no block        : 10 notices, each (resync, info-only) = (0, 1)\n   10 x Set, in ChangeBlock  : 1 notice  = (0, 10)\n   Load one payload          : 1 notice  = (1, 0)\n3. Warnings you can collect instead of reading the console\n   Tf errors      : 0\n   captured       : TF_DIAGNOSTIC_WARNING_TYPE - In </Chair>: Could not open asset @chiar.usda@",
+    why:
+      "**1.** The same file composes **1051** prims with `LoadAll`, but only **1** with " +
+      "`LoadNone` - and a population mask gives exactly the subtree you asked for (22). " +
+      "Note the trap in the middle line: `Traverse()` **skips prims whose payload is not " +
+      "loaded**. The 50 props still exist - `TraverseAll()` sees them (51) - but their " +
+      "contents were never read. A tool that opens with `LoadNone` and uses `Traverse()` " +
+      "sees an almost empty scene.\n" +
+      "**2.** Every edit sends a `Usd.Notice.ObjectsChanged`, and everything that listens " +
+      "(Hydra, usdview, your tool) reacts to each one. Setting a value is a cheap " +
+      "**info-only** change (0, 1). A `Sdf.ChangeBlock` turns 10 notices into **1** with " +
+      "10 paths. Loading a payload is a **resync** (1, 0): USD must recompose that subtree " +
+      "- the expensive kind of change. Adding a reference is a resync too.\n" +
+      "**3.** A missing reference is a **warning**, not an error: `Tf.Error.Mark` stays at 0. " +
+      "`UsdUtils.CoalescingDiagnosticDelegate` collects warnings while it lives - and they no " +
+      "longer go to the console - so a pipeline tool can report them or fail the publish.",
+  },
+];
