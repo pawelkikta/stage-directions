@@ -414,6 +414,65 @@ const L1: Lesson = {
         "considered at all. You will learn the layer order in L3 - here it is enough to remember that " +
         "a default alone in a stronger layer “freezes” the attribute.",
     },
+    { kind: "heading", text: "Splines: a third channel for animation" },
+    {
+      kind: "prose",
+      md:
+        "OpenUSD 25.x adds **splines** (the `Ts` library): an animation curve made of a few " +
+        "**knots**, as in an animation package. Each knot has a time, a value and the " +
+        "interpolation of the segment after it: **held** (a step), **linear** or **curve** (a Bezier " +
+        "segment shaped by tangents). USD evaluates the curve at any time, so you do not bake a " +
+        "value for every frame.",
+    },
+    {
+      kind: "code",
+      caption: "A spline in .usda (written by USD 25.08) - note the `.spline`",
+      code:
+        'def Sphere "Ball"\n{\n' +
+        "    double radius.spline = {\n" +
+        "        1: 0.5; pre (0, 0); post linear,\n" +
+        "        11: 3; post held,\n" +
+        "        21: 0.5; post held,\n" +
+        "    }\n}",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "How a spline takes part in value resolution (checked in USD 25.08)",
+      md:
+        "`Get(6)` → **1.75** (linear between frames 1 and 11), `Get(16)` → **3.0** (held), " +
+        "`Get(30)` → **0.5**: after the last knot the spline holds the value - the default " +
+        "extrapolation. `GetResolveInfo(6).GetSource()` is `ResolveInfoSourceSpline`.\n" +
+        "- `Get()` with no time reads only the **default** channel - here the Sphere fallback 1.0.\n" +
+        "- **Inside one layer, time samples beat a spline**, and a spline beats the default for a time query.\n" +
+        "- **Across layers the strongest layer with any opinion wins**, as before - a default in a " +
+        "stronger layer hides a spline in a weaker one.\n" +
+        "- A **layer offset** moves the knots: the same spline through a reference with offset 100 " +
+        "has its frame 6 at frame 106.",
+    },
+    {
+      kind: "callout",
+      tone: "myth",
+      title: "“No time samples, so it is not animated”",
+      md:
+        "For a spline `GetTimeSamples()` returns **an empty list**, and `GetNumTimeSamples()` is 0. " +
+        "A tool that checks only time samples misses the animation. Ask `HasSpline()` or " +
+        "`ValueMightBeTimeVarying()` (True) instead.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Limits in 25.08",
+      md:
+        "Splines work only on **double, float and half** attributes. `int`, `float3`, `quatf` and " +
+        "the other types still need time samples - `SetSpline` on them fails. The spline type must " +
+        "match the attribute: a double spline on a float attribute is refused, so build it with " +
+        "`Ts.Spline(\"float\")`.\n" +
+        "`Ts.Knot()` starts with **held** interpolation. Call `SetNextInterpolation(Ts.InterpLinear)` " +
+        "(or `InterpCurve`), or the animation steps. After the last knot you can choose held " +
+        "(default), linear, sloped, or a loop (repeat, reset, oscillate). The Run step of Track 8 " +
+        "shows all of this.",
+    },
     { kind: "heading", text: "Value blocking" },
     {
       kind: "prose",

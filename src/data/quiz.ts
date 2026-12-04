@@ -2019,6 +2019,59 @@ editor.ApplyEdits()`,
      "Wrap ApplyEdits() in Sdf.ChangeBlock"],
     1, "CanApplyEdits() returns a result that is False with the reason in whyNot (for example 'An object already exists at the new path'). ApplyEdits() on an edit that cannot be done reports a coding error, which Python turns into an exception."),
 
+  /* ---------------- Splines (Ts), checked on USD 25.08 ---------------- */
+  qc("Data Modeling", 1,
+    `double radius.spline = {
+    1: 0.5; pre (0, 0); post linear,
+    11: 3; post held,
+    21: 0.5; post held,
+}`,
+    "What do radius.Get(6) and radius.Get(16) return?",
+    ["1.75 and 3.0", "0.5 and 3.0", "1.75 and 1.75"],
+    0, "'post linear' makes the segment from frame 1 to 11 linear: halfway is 1.75. 'post held' on the knot at 11 keeps 3.0 until the next knot, where the value jumps to 0.5."),
+  qm("Data Modeling", 1, "scenario",
+    "A publish check marks an attribute as animated when GetTimeSamples() is not empty. It misses attributes with splines. Which calls detect a spline animation? (Choose 2)",
+    ["attr.HasSpline()", "attr.ValueMightBeTimeVarying()", "attr.GetNumTimeSamples() > 0", "attr.Get() != attr.Get(1)"],
+    [0, 1], "For a spline, GetTimeSamples() is an empty list and GetNumTimeSamples() is 0. HasSpline() and ValueMightBeTimeVarying() return True. Get() with no time reads only the default channel, so comparing it tells you nothing reliable."),
+  qs("Data Modeling", 1,
+    "One layer has both `radius.spline` and `radius.timeSamples = { 6: 5 }` on the same attribute. What does Get(16) return?",
+    ["The spline value at 16", "5 - inside one layer, time samples beat a spline", "The default value"],
+    1, "Checked in 25.08: with time samples in the same layer, the spline is not used, and GetResolveInfo reports TimeSamples. Remove one of the two."),
+  qs("Composition", 3,
+    "A weaker layer has a spline on radius. A stronger layer has only the default `radius = 3`. What does Get(5) return?",
+    ["The spline value at frame 5", "3 - the strongest layer with an opinion wins", "The average of the two"],
+    1, "A spline is one more opinion. Value resolution first takes the strongest layer with any opinion, and only inside it picks a channel. The same rule hides time samples in a weaker layer."),
+  qc("Data Modeling", 1,
+    `spline = Ts.Spline()
+k = Ts.Knot()
+k.SetTime(1); k.SetValue(0.0)
+spline.SetKnot(k)
+k2 = Ts.Knot()
+k2.SetTime(11); k2.SetValue(10.0)
+spline.SetKnot(k2)
+print(spline.Eval(6))`,
+    "What does this print?",
+    ["5.0", "0.0 - a knot starts with held interpolation", "None - the spline needs tangents"],
+    1, "A new Ts.Knot has held as its next interpolation. Without SetNextInterpolation(Ts.InterpLinear) or InterpCurve, the value stays 0.0 until frame 11 - a step, not a ramp."),
+  qm("Data Modeling", 1, "recall",
+    "Which attribute value types can have a spline in USD 25.08? (Choose 3)",
+    ["double", "float", "half", "int", "float3"],
+    [0, 1, 2], "Ts.Spline.IsSupportedValueType is True only for double, float and half. Vectors, quaternions and ints still use time samples; SetSpline on them fails."),
+  qs("Data Modeling", 1,
+    "A spline has knots at frames 0 (value 0) and 10 (value 10). The extrapolation was never set. What is the value at frame 20?",
+    ["10 - by default the spline holds the last value", "20 - it continues the slope", "0 - it loops to the start"],
+    0, "Both pre- and post-extrapolation are held by default. Linear extrapolation gives 20; sloped uses your own slope; the loop modes repeat the knots."),
+  qs("Composition", 3,
+    "An asset has a spline on radius with knots at frames 1 and 11. A shot references it with Sdf.LayerOffset(offset=100). Where are the knots in the shot?",
+    ["At 1 and 11 - offsets work only on time samples", "At 101 and 111", "The spline is dropped across a reference"],
+    1, "A layer offset maps spline knots the same way as time samples: stage time = layer time x scale + offset. Checked in 25.08: frame 6 of the asset is frame 106 of the shot."),
+  qc("Data Modeling", 1,
+    `# /Ball is a Sphere; radius has only a spline (knots at 1 and 11)
+print(stage.GetPrimAtPath("/Ball").GetAttribute("radius").Get())`,
+    "What does this print?",
+    ["The value of the first knot", "1.0 - the Sphere fallback, because Get() with no time reads only the default channel", "None"],
+    1, "Get() asks for the Default time code. A spline, like time samples, answers only time queries. With no authored default, the schema fallback (1.0 for a Sphere radius) is returned."),
+
 ];
 
 /* --- bank statistics ---------------------------------------------------- */
