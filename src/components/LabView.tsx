@@ -18,6 +18,8 @@ import {
   LAB_SPLINES_STEPS,
   LAB_PHYSICS_INTRO,
   LAB_PHYSICS_STEPS,
+  LAB_CRATE_INTRO,
+  LAB_CRATE_STEPS,
   LAB_GUI_TRACKS,
   LAB_GUI_VERDICT,
   LAB_REALITY,
@@ -339,6 +341,7 @@ export function LabView() {
     { title: "Track 7 · Namespace editing: rename and move without broken paths", intro: LAB_NAMESPACE_INTRO, steps: LAB_NAMESPACE_STEPS },
     { title: "Track 8 · Splines: animation curves instead of time samples", intro: LAB_SPLINES_INTRO, steps: LAB_SPLINES_STEPS },
     { title: "Track 9 · Physics: a simulation-ready asset", intro: LAB_PHYSICS_INTRO, steps: LAB_PHYSICS_STEPS },
+    { title: "Track 10 · File versions: crate files for older tools", intro: LAB_CRATE_INTRO, steps: LAB_CRATE_STEPS },
   ];
   const allSteps = tracks.flatMap((t) => t.steps);
   const doneCount = allSteps.filter((s) => labDone[s.id]).length;

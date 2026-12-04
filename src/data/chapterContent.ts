@@ -12,6 +12,7 @@ import {
   LAB_NAMESPACE_STEPS,
   LAB_SPLINES_STEPS,
   LAB_PHYSICS_STEPS,
+  LAB_CRATE_STEPS,
   type LabStep,
 } from "./lab.ts";
 
@@ -25,6 +26,7 @@ const TRACKS: { name: string; steps: LabStep[] }[] = [
   { name: "Track 7 · Namespace editing", steps: LAB_NAMESPACE_STEPS },
   { name: "Track 8 · Splines", steps: LAB_SPLINES_STEPS },
   { name: "Track 9 · Physics", steps: LAB_PHYSICS_STEPS },
+  { name: "Track 10 · File versions", steps: LAB_CRATE_STEPS },
 ];
 
 export interface LabEntry {

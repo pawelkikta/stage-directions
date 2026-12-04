@@ -505,6 +505,43 @@ const L1: Lesson = {
       caption:
         "USD vs .usda / .usdc / .usd / .usdz - one system, different encodings.",
     },
+    { kind: "heading", text: "File versions: crate files for older tools" },
+    {
+      kind: "prose",
+      md:
+        "A `.usdc` file has its own **crate version**, apart from the USD release. A USD release " +
+        "reads every crate version up to the one it knows, and refuses newer files with " +
+        "*Sdf crate file version mismatch*. This matters when you deliver to a tool with an older " +
+        "USD inside - a DCC, a renderer, a game engine.",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "What USD 25.08 does (checked)",
+      md:
+        "- It can write crate **0.13.0**, but a **new** `.usdc` file starts as **0.8.0** - readable by " +
+        "older releases.\n" +
+        "- When you save a feature that the file version cannot store, USD **upgrades** the file and " +
+        "prints a warning: *Upgrading crate file ... from version 0.8.0 to 0.12.0: A spline was detected*. " +
+        "The save does not fail.\n" +
+        "- Minimum versions: timecode values **0.9.0**, pathExpression **0.10.0**, relocates " +
+        "**0.11.0**, splines **0.12.0**, spline tangent algorithms **0.13.0**.\n" +
+        "- A save of an existing file keeps its version. A version never goes down by itself.\n" +
+        "- Text files have versions too: `#usda 1.0` by default, and `#usda 1.1` when a spline uses a " +
+        "tangent algorithm.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Control the version of new files",
+      md:
+        "`USD_WRITE_NEW_USDC_FILES_AS_VERSION=0.8.0` (or another value) sets the version of **new** " +
+        "crate files. It must have the same major version as the software and must not be higher. " +
+        "An invalid value (for example 1.0.0) gives a warning and the default. Set it before the " +
+        "process starts. To check a file, use `Sdf.CrateInfo.Open(path).GetFileVersion()`. A feature " +
+        "that needs a newer version still raises the file - so do not use relocates or splines in " +
+        "files for a tool that cannot read them. Track 10 of the Run steps shows all of this.",
+    },
     { kind: "heading", text: "Metadata and USD modules" },
     {
       kind: "prose",
