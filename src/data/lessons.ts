@@ -2247,6 +2247,86 @@ const L6: Lesson = {
         "before the asset goes into a hundred shots. This is the whole point of the *validation* step in " +
         "the anatomy of a converter above.",
     },
+    { kind: "heading", text: "UsdValidation: the validation framework behind usdchecker" },
+    {
+      kind: "prose",
+      md:
+        "By default `usdchecker` runs a fixed list of rules (`UsdUtils.ComplianceChecker`). OpenUSD now has a framework " +
+        "for this, **UsdValidation**: every rule is a named **validator** that a plugin " +
+        "registers, and you run them from code - in a converter, a publish script or a CI job. " +
+        "USD 25.08 registers **24** validators, from the core (`usdValidation:CompositionErrorTest`), " +
+        "UsdGeom, UsdShade, UsdSkel, UsdUtils (usdz packages) and UsdPhysics. Each error has a " +
+        "full name `plugin:Validator.ErrorName`, a type (Error, Warn, Info) and **sites** - the " +
+        "prims or layers where it happened.",
+    },
+    {
+      kind: "code",
+      caption: "Run every validator on a stage",
+      code:
+        "from pxr import Usd, UsdValidation, Work\n\n" +
+        "Work.SetConcurrencyLimit(1)  # 25.08: see the tip below\n" +
+        "stage = Usd.Stage.Open(\"crate.usda\")\n" +
+        "registry = UsdValidation.ValidationRegistry()\n" +
+        "context = UsdValidation.ValidationContext(registry.GetOrLoadAllValidators())\n" +
+        "rows = []\n" +
+        "for error in context.Validate(stage):\n" +
+        "    sites = [str(s.GetPrim().GetPath()) for s in error.GetSites() if s.IsPrim()]\n" +
+        "    rows.append(f\"{error.GetType().displayName} {error.GetIdentifier()}  at {', '.join(sites)}\")\n" +
+        "print(\"\\n\".join(sorted(rows)))",
+    },
+    {
+      kind: "code",
+      caption: "What it prints for a crate with four problems (USD 25.08)",
+      code:
+        "Error usdGeomValidators:StageMetadataChecker.MissingMetersPerUnitMetadata  at /\n" +
+        "Error usdGeomValidators:StageMetadataChecker.MissingUpAxisMetadata  at /\n" +
+        "Error usdShadeValidators:MaterialBindingApiAppliedValidator.MissingMaterialBindingAPI  at /Crate/Box\n" +
+        "Error usdValidation:CompositionErrorTest.CompositionError  at /Crate/Lid",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "25.08: the first parallel run can fail in Python",
+      md:
+        "A `ValidationContext` runs validators on many threads. In 25.08, two threads can " +
+        "register the same UsdShade connectable behavior at the same time. USD then reports a " +
+        "**Coding Error** from `connectableAPIBehavior.cpp` (\"behavior already registered\"). " +
+        "`usdchecker --useNewValidationFramework` prints the error and still lists all four " +
+        "problems. In Python the error becomes a `Tf.ErrorException`, and the first " +
+        "`context.Validate(stage)` in a new process fails; a second call works. " +
+        "`Work.SetConcurrencyLimit(1)` (or `PXR_WORK_THREAD_LIMIT=1` before you start Python) " +
+        "runs validation on one thread and avoids the problem. A small stage loses almost no time.",
+    },
+    {
+      kind: "callout",
+      tone: "myth",
+      title: "One validator checks only what you give it",
+      md:
+        "`registry.GetOrLoadValidatorByName(\"usdShadeValidators:MaterialBindingApiAppliedValidator\")` " +
+        "is a **prim** validator. `validator.Validate(stage)` returns **0** errors on this crate; " +
+        "`validator.Validate(prim)` on `/Crate/Box` returns **1**. A validator does not walk the " +
+        "stage - a **`ValidationContext`** does: it calls the stage validators on the stage and " +
+        "the prim validators on every prim.\n" +
+        "Choose what a context runs: a list of validators, or " +
+        "`ValidationContext(keywords=[\"UsdGeomValidators\"])`. Pass keywords **by name** - a plain list " +
+        "of strings is read as schema type names and fails.",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "usdchecker in 25.08: old checks by default",
+      md:
+        "Plain `usdchecker crate.usda` still runs the **old** rule list. On this crate it reports " +
+        "the metadata and the binding, but **misses the broken reference**. " +
+        "`usdchecker --useNewValidationFramework crate.usda` runs UsdValidation and reports all four, " +
+        "with the full error names. It also adds `--variantSets` and `--variants`, to validate " +
+        "variant combinations.\n" +
+        "In 25.08 the framework only **finds** problems. There is no fixer - not in Python and " +
+        "not in the C++ headers (`error.h` has only a placeholder comment) - so the fix is your " +
+        "own code, as in the Run step. Automatic fixes (*fixers*) come in newer OpenUSD " +
+        "releases; check the release notes of the version you use. Your own validators are " +
+        "C++ plugins: the 25.08 registry has no Python method to register one.",
+    },
     {
       kind: "prose",
       md:
