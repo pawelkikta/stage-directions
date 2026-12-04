@@ -686,6 +686,60 @@ const L3: Lesson = {
       title: "The old path disappears, the opinions follow the prim",
       md: "After composition `/Hero/Rig/Arm` does not exist, and `/Hero/LeftArm` has all the opinions from the asset (for example `length = 60`). Relocates is a map *old path: new path* in the layer metadata - this is the 'E' in LIVERPS.\nIt moves only prims brought in by an arc. An entry for a prim defined in the same layer stack does not move it: in USD 25.08 the prim disappears from the old path, nothing appears under the new one, and `GetCompositionErrors()` is empty.",
     },
+    { kind: "heading", text: "Namespace editing: rename and move without broken paths" },
+    {
+      kind: "prose",
+      md:
+        "A prim's path is its name in the scene, and many things depend on it: opinions about the " +
+        "prim in every layer of the layer stack, relationship targets, attribute connections, and " +
+        "references from other files. Renaming the `def` in one layer by hand breaks the rest " +
+        "without an error. **`Usd.NamespaceEditor`** makes the whole edit: you describe it on the " +
+        "composed stage, and the editor changes every spec that needs to change.",
+    },
+    {
+      kind: "code",
+      caption: "Rename a prim on a stage with two department layers",
+      code:
+        "from pxr import Usd\n\n" +
+        "stage = Usd.Stage.Open(\"shot.usda\")   # subLayers: light.usda, layout.usda\n" +
+        "editor = Usd.NamespaceEditor(stage)\n" +
+        "editor.RenamePrim(stage.GetPrimAtPath(\"/World/Ball\"), \"Target\")\n" +
+        "ok = editor.CanApplyEdits()\n" +
+        "if ok:\n" +
+        "    editor.ApplyEdits()\n" +
+        "else:\n" +
+        "    print(\"refused:\", ok.whyNot)",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "What the editor does for you (checked in USD 25.08)",
+      md:
+        "- It renames the specs in **every layer** of the edit target's layer stack - in this " +
+        "example both layout.usda (the `def`) and light.usda (the `over` with the color).\n" +
+        "- It fixes **relationship targets** and **attribute connections** that point to the old path.\n" +
+        "- A prim that comes from a **reference or payload** has no spec to rename in the shot. " +
+        "The editor writes **relocates** in the root layer instead, and the asset stays as it is. " +
+        "With `EditOptions.allowRelocatesAuthoring = False` it refuses the edit.\n" +
+        "- A delete of such a prim writes a relocate to an empty path (`</Hero/Arm>: <>`). " +
+        "A delete of a local prim also clears relationship targets that pointed to it.\n" +
+        "- `AddDependentStage(other)` also fixes the arcs in other open stages - for example a " +
+        "reference to `</Chair>` becomes `</Stool>`. It sees only what those stages have loaded.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Limits and traps",
+      md:
+        "A **built-in** property - one the schema defines, such as `radius` on a Sphere - cannot be " +
+        "renamed: `CanApplyEdits()` says why. A custom attribute can. A move onto a path that " +
+        "already exists is refused too.\n" +
+        "`ApplyEdits()` does **not save**: save the changed layers yourself. In Python a failed " +
+        "`ApplyEdits()` raises `Tf.ErrorException`, so call `CanApplyEdits()` first - its result is " +
+        "False with the reason in `whyNot`.\n" +
+        "In 25.08 the header of `namespaceEditor.h` still says *work in progress, not for " +
+        "production*. Use it, but check the result - for example with the Run step of Track 7.",
+    },
     { kind: "heading", text: "Inherits vs Specializes - on a concrete case" },
     {
       kind: "prose",

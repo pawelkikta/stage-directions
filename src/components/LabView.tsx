@@ -12,6 +12,8 @@ import {
   LAB_PROFILE_STEPS,
   LAB_PLUGINS_INTRO,
   LAB_PLUGINS_STEPS,
+  LAB_NAMESPACE_INTRO,
+  LAB_NAMESPACE_STEPS,
   LAB_GUI_TRACKS,
   LAB_GUI_VERDICT,
   LAB_REALITY,
@@ -330,6 +332,7 @@ export function LabView() {
     { title: "Track 4 · Converter: from a source file to .usdz", intro: LAB_CONVERTER_INTRO, steps: LAB_CONVERTER_STEPS },
     { title: "Track 5 · Profiling: what a stage costs", intro: LAB_PROFILE_INTRO, steps: LAB_PROFILE_STEPS },
     { title: "Track 6 · Plugins: compiled extensions, without a compiler", intro: LAB_PLUGINS_INTRO, steps: LAB_PLUGINS_STEPS },
+    { title: "Track 7 · Namespace editing: rename and move without broken paths", intro: LAB_NAMESPACE_INTRO, steps: LAB_NAMESPACE_STEPS },
   ];
   const allSteps = tracks.flatMap((t) => t.steps);
   const doneCount = allSteps.filter((s) => labDone[s.id]).length;
