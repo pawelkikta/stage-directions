@@ -1540,6 +1540,19 @@ print("texture from the package:", tex.resolvedPath)`,
         "then warns directly that, among other things, the variant sets are lost.",
     },
   },
+  {
+    id: "conv-validate",
+    title: "UsdValidation - the validators behind usdchecker, from code",
+    goal:
+      "Run the validation framework from Python, see which validator finds which problem, " +
+      "fix the asset in code and validate again.",
+    tag: "Data Exchange 15% · validation",
+    layerIndex: 6,
+    script: "from pxr import Sdf, Usd, UsdGeom, UsdShade, UsdUtils, UsdValidation, Work\n\nWork.SetConcurrencyLimit(1)  # 25.08: parallel validation can fail in Python (see the lesson)\n\n# A crate with four problems: no metersPerUnit, no upAxis, a material binding\n# without MaterialBindingAPI, and a reference to a prim that does not exist.\nlid = Sdf.Layer.CreateNew(\"lid.usda\")\nlid.ImportFromString('#usda 1.0\\ndef Xform \"Lid\"\\n{\\n}\\n')\nlid.Save()\ncrate = Sdf.Layer.CreateNew(\"crate.usda\")\ncrate.ImportFromString('''#usda 1.0\n(\n    defaultPrim = \"Crate\"\n)\ndef Xform \"Crate\" (\n    kind = \"component\"\n)\n{\n    def Mesh \"Box\"\n    {\n        rel material:binding = </Crate/Looks/Wood>\n    }\n    def Xform \"Lid\" (\n        prepend references = @./lid.usda@</Lidd>\n    )\n    {\n    }\n    def Scope \"Looks\"\n    {\n        def Material \"Wood\"\n        {\n        }\n    }\n}\n''')\ncrate.Save()\n\nwarnings = UsdUtils.CoalescingDiagnosticDelegate()  # keep the open warnings out of the console\nstage = Usd.Stage.Open(\"crate.usda\")\nregistry = UsdValidation.ValidationRegistry()\n\ndef report(errors):\n    rows = []\n    for e in errors:\n        sites = [str(s.GetPrim().GetPath()) for s in e.GetSites() if s.IsPrim()]\n        rows.append(f\"   {e.GetType().displayName:5} {e.GetIdentifier()}  at {', '.join(sites)}\")\n    return sorted(rows) or [\"   (no errors)\"]\n\nprint(\"1. One validator checks only what you give it\")\nbinding = registry.GetOrLoadValidatorByName(\"usdShadeValidators:MaterialBindingApiAppliedValidator\")\nprint(\"   on the stage   :\", len(binding.Validate(stage)), \"errors\")\nprint(\"   on /Crate/Box  :\", len(binding.Validate(stage.GetPrimAtPath(\"/Crate/Box\"))), \"errors\")\n\nprint(\"2. A context walks the stage - here only the UsdGeom validators\")\nprint(\"\\n\".join(report(UsdValidation.ValidationContext(keywords=[\"UsdGeomValidators\"]).Validate(stage))))\n\nprint(f\"3. All {len(registry.GetAllValidatorMetadata())} validators\")\neverything = UsdValidation.ValidationContext(registry.GetOrLoadAllValidators())\nprint(\"\\n\".join(report(everything.Validate(stage))))\n\nprint(\"4. Fix in code, validate again\")\nUsdGeom.SetStageMetersPerUnit(stage, UsdGeom.LinearUnits.centimeters)\nUsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)\nUsdShade.MaterialBindingAPI.Apply(stage.GetPrimAtPath(\"/Crate/Box\"))\nstage.GetPrimAtPath(\"/Crate/Lid\").GetReferences().SetReferences([Sdf.Reference(\"./lid.usda\", \"/Lid\")])\nprint(\"\\n\".join(report(everything.Validate(stage))))",
+    expect: "1. One validator checks only what you give it\n   on the stage   : 0 errors\n   on /Crate/Box  : 1 errors\n2. A context walks the stage - here only the UsdGeom validators\n   Error usdGeomValidators:StageMetadataChecker.MissingMetersPerUnitMetadata  at /\n   Error usdGeomValidators:StageMetadataChecker.MissingUpAxisMetadata  at /\n3. All 24 validators\n   Error usdGeomValidators:StageMetadataChecker.MissingMetersPerUnitMetadata  at /\n   Error usdGeomValidators:StageMetadataChecker.MissingUpAxisMetadata  at /\n   Error usdShadeValidators:MaterialBindingApiAppliedValidator.MissingMaterialBindingAPI  at /Crate/Box\n   Error usdValidation:CompositionErrorTest.CompositionError  at /Crate/Lid\n4. Fix in code, validate again\n   (no errors)",
+    why:
+      "**1.** `MaterialBindingApiAppliedValidator` is a prim validator. Given the stage, it has nothing to check and returns 0; given `/Crate/Box`, it finds the binding without the API. A validator never walks the stage by itself.\n**2.** A `ValidationContext` does the walking: stage validators on the stage, prim validators on every prim. With `keywords=` it runs one group - here UsdGeom, which checks the stage metadata. The site `/` is the pseudo-root, that is, the stage itself.\n**3.** All validators find all four problems, each with its full name `plugin:Validator.ErrorName` and the prim where it happened. The broken reference (`</Lidd>`) comes from the core `CompositionErrorTest` - plain `usdchecker` (the old rules) does not report it, `usdchecker --useNewValidationFramework` does.\n**4.** UsdValidation in 25.08 only finds problems; the fixes are four lines of your own code. The same context then reports nothing - this is the loop a publish script runs: validate, fix, validate again.",
+  },
 ];
 
 /* ===========================================================================
@@ -1695,7 +1708,8 @@ export const LAB_GUI_TRACKS: GuiTrack[] = [
       "'download and click' application. Today you take the `kit-app-template` from the " +
       "NVIDIA-Omniverse GitHub, you need **Git + Git LFS**, you clone the repo and " +
       "**build the application** yourself. Plus an **RTX** card.\n" +
-      "If you installed the Launcher before that date, it keeps working as before.",
+      "A Launcher installed before that date may still start, but NVIDIA no longer updates or " +
+      "supports it - do not count on it for new work.",
     panels: [
       {
         name: "Stage",
