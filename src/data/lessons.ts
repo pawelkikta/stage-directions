@@ -1554,6 +1554,92 @@ const L2: Lesson = {
       title: "Field of view and units",
       md: "The field of view comes from the focal length and the sensor: with 35 and 20.955 the horizontal FOV is 33.33°. The schema documentation gives the focal length and the sensor in **tenths of a scene unit** - in a scene in centimeters that is millimeters, as in a real camera.\nDefault values when you write nothing: `focalLength` 50, sensor 20.955 x 15.2908, `clippingRange` (1, 1000000), `projection` `\"perspective\"`.",
     },
+    { kind: "heading", text: "UsdPhysics: schemas that make an asset simulation-ready" },
+    {
+      kind: "prose",
+      md:
+        "Physics in OpenUSD is a set of schemas - mostly **applied API schemas** that you add to " +
+        "the geometry you already have. A simulator (PhysX in Omniverse and Isaac Sim, or another " +
+        "engine) reads them. NVIDIA calls assets prepared this way **SimReady**: a normal asset plus " +
+        "physics, physics materials and semantic labels.\n" +
+        "- **`PhysicsScene`** (a prim type): gravity and the simulation settings.\n" +
+        "- **`PhysicsRigidBodyAPI`**: this Xformable and everything under it moves as one body.\n" +
+        "- **`PhysicsCollisionAPI`**: this geometry collides. With no rigid body above it, the " +
+        "collider is **static** (a floor, a wall).\n" +
+        "- **`PhysicsMassAPI`**: `physics:mass` or `physics:density`.\n" +
+        "- **`PhysicsMeshCollisionAPI`**: how a mesh collides - `physics:approximation` is `none` " +
+        "(the triangles), `convexHull`, `convexDecomposition`, `boundingSphere`, `boundingCube` or " +
+        "`meshSimplification`.\n" +
+        "- **Joints** (prim types): `PhysicsRevoluteJoint`, `PhysicsPrismaticJoint`, " +
+        "`PhysicsSphericalJoint`, `PhysicsFixedJoint`, `PhysicsDistanceJoint`. Two relationships, " +
+        "`physics:body0` and `physics:body1`, name the bodies.\n" +
+        "- **`PhysicsDriveAPI`** and **`PhysicsLimitAPI`**: **multiple-apply** schemas on a joint, " +
+        "one instance per axis (`transX` ... `rotZ`, `linear`, `angular`).\n" +
+        "- **`PhysicsMaterialAPI`** on a Material: friction, restitution, density.",
+    },
+    {
+      kind: "code",
+      caption: "A rigid body with a collider and a mass, and a hinge (written by USD 25.08)",
+      code:
+        'def Cube "Crate" (\n' +
+        '    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "PhysicsMassAPI"]\n' +
+        ")\n{\n" +
+        "    float physics:mass = 10\n" +
+        "}\n\n" +
+        'def PhysicsRevoluteJoint "Hinge" (\n' +
+        '    prepend apiSchemas = ["PhysicsDriveAPI:angular"]\n' +
+        ")\n{\n" +
+        "    float drive:angular:physics:stiffness = 50\n" +
+        "    float drive:angular:physics:targetPosition = 90\n" +
+        '    uniform token physics:axis = "Y"\n' +
+        "    rel physics:body0 = </World/Crate>\n" +
+        "    rel physics:body1 = </World/Crate/Lid>\n" +
+        "    float physics:lowerLimit = 0\n" +
+        "    float physics:upperLimit = 110\n" +
+        "}",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "The fallbacks mean “use the default” - and the default depends on units",
+      md:
+        "`physics:gravityDirection` falls back to (0, 0, 0): *use minus the up axis*. " +
+        "`physics:gravityMagnitude` falls back to -inf: *use earth gravity*. Earth gravity is " +
+        "measured in stage units, so the parser in 25.08 gives **981** for a stage in centimeters " +
+        "and **9.81** for a stage in meters. A stage with no `metersPerUnit` counts as centimeters " +
+        "(fallback 0.01), and with no `upAxis` as Y up.\n" +
+        "Mass has its own unit metadata: **`kilogramsPerUnit`** (fallback 1.0), set with " +
+        "`UsdPhysics.SetStageKilogramsPerUnit`. `mass` and `density` of 0 mean *not set*. If both " +
+        "are set, mass wins. For mass a parent overrides its children; for density a child " +
+        "overrides its parent; a physics material density is the weakest.",
+    },
+    {
+      kind: "callout",
+      tone: "myth",
+      title: "“It opens without errors, so the physics is right”",
+      md:
+        "Physics mistakes are silent, like the data losses in chapter 6. In 25.08 the " +
+        "**UsdPhysics validators** (`usdPhysicsValidators:RigidBodyChecker`, `ColliderChecker`, " +
+        "`PhysicsJointChecker`, `ArticulationChecker`) find, for example:\n" +
+        "- a rigid body under another rigid body without `!resetXformStack!` (**NestedRigidBody**);\n" +
+        "- a rigid body on a prim that is not Xformable, such as a Scope;\n" +
+        "- a sphere collider with non-uniform scale;\n" +
+        "- a joint whose body relationship points to a prim that does not exist.\n" +
+        "Run them with `ValidationContext(keywords=[\"UsdPhysicsValidators\"])`.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Physics materials and semantic labels",
+      md:
+        "Bind a physics material for the **`physics`** purpose " +
+        "(`MaterialBindingAPI.Bind(mat, strength, \"physics\")`), so it does not change the look; the " +
+        "render binding stays as it was. Semantic labels come from **`UsdSemantics.LabelsAPI`**, " +
+        "a multiple-apply schema per taxonomy: `semantics:labels:class = [\"crate\", \"container\"]`. " +
+        "Labels are inherited down the hierarchy (`LabelsQuery.ComputeUniqueInheritedLabels`). " +
+        "Track 9 of the Run steps builds and checks all of this, and reads the result with " +
+        "`UsdPhysics.LoadUsdPhysicsFromRange` - the parser a simulator can use.",
+    },
   ],
   selfCheck: [
     {

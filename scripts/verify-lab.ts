@@ -29,6 +29,7 @@ import {
   LAB_CUSTOM_STEPS,
   LAB_NAMESPACE_STEPS,
   LAB_SPLINES_STEPS,
+  LAB_PHYSICS_STEPS,
   LAB_PLUGINS_STEPS,
   LAB_PROFILE_STEPS,
   LAB_STEPS,
@@ -46,6 +47,7 @@ const TRACKS: Record<string, LabStep[]> = {
   plugins: LAB_PLUGINS_STEPS,
   namespace: LAB_NAMESPACE_STEPS,
   splines: LAB_SPLINES_STEPS,
+  physics: LAB_PHYSICS_STEPS,
 };
 
 requirePython();
