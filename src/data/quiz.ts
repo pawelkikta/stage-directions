@@ -2127,6 +2127,37 @@ print(list(query.ComputeUniqueInheritedLabels(lid)))   # lid is a child of crate
     ["1.0 - mass is in kilograms by default", "0.001 - grams", "0.0 - no unit"],
     0, "kilogramsPerUnit is the mass unit of the stage, next to metersPerUnit. UsdPhysics.MassUnits has kilograms, grams and slugs; SetStageKilogramsPerUnit writes the metadata into the root layer."),
 
+  /* ---------------- Crate file versions (checked on USD 25.08) ---------------- */
+  qc("Data Exchange", 1,
+    `stage = Usd.Stage.CreateNew("prop.usdc")
+stage.DefinePrim("/Prop", "Xform")
+stage.Save()
+print(Sdf.CrateInfo.Open("prop.usdc").GetFileVersion())`,
+    "USD 25.08 can write crate 0.13.0. What does this print?",
+    ["0.13.0 - always the newest version", "0.8.0 - new files start at an older version that older USD can read", "25.08"],
+    1, "The crate version is not the USD release. 25.08 writes new files as 0.8.0 by default and raises the version only when a feature needs it. GetSoftwareVersion() returns 0.13.0."),
+  qs("Data Exchange", 1,
+    "A 0.8.0 crate file gets a spline on an attribute, and you save it. What happens?",
+    ["The save fails: 0.8.0 cannot store splines", "USD upgrades the file to 0.12.0 and prints a warning with the reason", "USD drops the spline and keeps 0.8.0"],
+    1, "Checked in 25.08: 'Upgrading crate file ... from version 0.8.0 to 0.12.0: A spline was detected which requires crate version 0.12.0.' The file now needs a USD that reads 0.12.0."),
+  qm("Data Exchange", 1, "recall",
+    "Which features raise a new crate file above 0.8.0 in USD 25.08? (Choose 3)",
+    ["relocates", "a spline", "a timecode value", "a prepended reference", "a material binding"],
+    [0, 1, 2], "relocates needs 0.11.0, splines 0.12.0, timecode values 0.9.0. Prepended list ops need only 0.2.0, and a binding is a plain relationship, so 0.8.0 stores them."),
+  qs("Data Exchange", 1,
+    "A studio delivers .usdc files to a renderer with an older USD inside, which reads crate files up to 0.8.0. What is safe?",
+    ["Set USD_WRITE_NEW_USDC_FILES_AS_VERSION=0.13.0 - newer is always better",
+     "Keep new files at 0.8.0, avoid features that need more (relocates, splines, timecode values), and check the files with Sdf.CrateInfo",
+     "Nothing - USD converts the files when the renderer opens them"],
+    1, "An older reader refuses a newer file (Sdf crate file version mismatch). The variable only sets the starting version of new files; a feature that needs more still raises the version on save."),
+  q("Data Exchange", 1, "USD_WRITE_NEW_USDC_FILES_AS_VERSION=1.0.0 is set for USD 25.08. Which version do new crate files get?",
+    ["1.0.0", "0.8.0 - the value is invalid, USD warns and uses the default", "0.13.0"],
+    1, "The value must have the same major version as the software (0) and must not be higher than it. Anything else gives a warning ('Invalid value ... falling back to default') and the default 0.8.0."),
+  qs("Data Exchange", 1,
+    "An existing crate file is 0.11.0 because of relocates. You add a plain prim and save. Which version is the file now?",
+    ["0.8.0 - USD writes the default version", "0.11.0 - a save keeps the version of an existing file", "0.13.0 - every save uses the newest version"],
+    1, "USD_WRITE_NEW_USDC_FILES_AS_VERSION and the 0.8.0 default are only for new files. Saving edits keeps the file's version, and only a feature that needs more raises it."),
+
 ];
 
 /* --- bank statistics ---------------------------------------------------- */
