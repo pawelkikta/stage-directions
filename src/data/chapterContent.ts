@@ -8,6 +8,7 @@ import {
   LAB_CUSTOM_STEPS,
   LAB_CONVERTER_STEPS,
   LAB_PROFILE_STEPS,
+  LAB_PLUGINS_STEPS,
   type LabStep,
 } from "./lab.ts";
 
@@ -17,6 +18,7 @@ const TRACKS: { name: string; steps: LabStep[] }[] = [
   { name: "Track 3 · Customizing", steps: LAB_CUSTOM_STEPS },
   { name: "Track 4 · Converter", steps: LAB_CONVERTER_STEPS },
   { name: "Track 5 · Profiling", steps: LAB_PROFILE_STEPS },
+  { name: "Track 6 · Plugins", steps: LAB_PLUGINS_STEPS },
 ];
 
 export interface LabEntry {
