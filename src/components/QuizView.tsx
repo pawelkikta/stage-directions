@@ -51,6 +51,8 @@ export function QuizView() {
   const markMissed = useProgress((s) => s.markMissed);
   const saveExam = useProgress((s) => s.saveExam);
   const missed = useProgress((s) => s.missed);
+  const examHistory = useProgress((s) => s.examHistory);
+  const rememberExam = useProgress((s) => s.rememberExam);
 
   const startList = (qs: Question[], m: Mode) => {
     setMode(m);
@@ -63,7 +65,14 @@ export function QuizView() {
     setPhase("run");
   };
 
-  const start = (m: Mode, count: number) => startList(sampleWeighted(count), m);
+  const start = (m: Mode, count: number) => {
+    if (m === "exam") {
+      // avoid the questions of recent exams, and remember this one at the start
+      const qs = sampleWeighted(count, examHistory ?? []);
+      rememberExam(qs.map((qq) => qq.id));
+      startList(qs, m);
+    } else startList(sampleWeighted(count), m);
+  };
   const startReview = () => {
     const qs = getQuestionsByIds(missed);
     if (qs.length > 0) startList(shuffle(qs).slice(0, 20), "practice");
@@ -229,7 +238,8 @@ function Menu({
             {EXAM_COUNT} questions · {EXAM_SECONDS / 60} min · no hints
           </p>
           <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">
-            You see the result per exam topic only at the end, like on the real exam.
+            You see the result per exam topic only at the end, like on the real exam. Each new exam takes
+            the questions you have not seen in your last 3 exams first, so a high score is not memory.
           </p>
           <button
             onClick={() => onStart("exam", EXAM_COUNT)}

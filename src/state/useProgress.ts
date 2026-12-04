@@ -2,6 +2,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ExamTopic } from "../core/types.ts";
 
+/** How many past exams the draw avoids. 3 fits the pool: the smallest topic has ~3x the questions one exam needs. */
+const EXAM_HISTORY = 3;
+
 export interface TopicStat {
   seen: number;
   correct: number;
@@ -28,6 +31,8 @@ interface ProgressState {
   /** Best chapter drill per chapter index ("3" -> 8 of 10). */
   chapterDrill: Record<string, { correct: number; total: number }>;
   lastExam?: ExamResult;
+  /** Question ids of the last exams, newest first (at most EXAM_HISTORY) - so a new exam repeats less. */
+  examHistory: string[][];
 
   recordAnswer: (topic: ExamTopic, correct: boolean) => void;
   /** Add/remove a question in the wrong-answer pool, based on correctness. */
@@ -37,6 +42,8 @@ interface ProgressState {
   markSandbox: (id: string, done: boolean) => void;
   saveDrill: (chapter: number, correct: number, total: number) => void;
   saveExam: (result: ExamResult) => void;
+  /** Remember the questions of an exam that just started. */
+  rememberExam: (questionIds: string[]) => void;
   reset: () => void;
 }
 
@@ -50,6 +57,7 @@ export const useProgress = create<ProgressState>()(
       sandboxDone: {},
       chapterDrill: {},
       lastExam: undefined,
+      examHistory: [],
 
       recordAnswer: (topic, correct) =>
         set((s) => {
@@ -92,6 +100,9 @@ export const useProgress = create<ProgressState>()(
 
       saveExam: (lastExam) => set({ lastExam }),
 
+      rememberExam: (ids) =>
+        set((s) => ({ examHistory: [ids, ...(s.examHistory ?? [])].slice(0, EXAM_HISTORY) })),
+
       reset: () =>
         set({
           lessonsDone: {},
@@ -101,6 +112,7 @@ export const useProgress = create<ProgressState>()(
           sandboxDone: {},
           chapterDrill: {},
           lastExam: undefined,
+          examHistory: [],
         }),
     }),
     { name: "usd-atlas-progress" },
