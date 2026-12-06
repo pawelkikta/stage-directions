@@ -473,6 +473,19 @@ const L1: Lesson = {
         "(default), linear, sloped, or a loop (repeat, reset, oscillate). The Run step of Track 8 " +
         "shows all of this.",
     },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Changed in USD 26.11 (checked with usd-core 26.11)",
+      md:
+        "- **The loop modes work as documented.** In 25.08 repeat, reset and oscillate gave the same " +
+        "values. In 26.11, for knots 0: 0, 10: 10, 20: 5, frame 25 gives **10** with repeat (each " +
+        "copy is offset so the ends meet), **5** with reset (an exact copy) and **7.5** with " +
+        "oscillate (every other copy reversed).\n" +
+        "- **`timecode` attributes** can have splines too, next to double, float and half.\n" +
+        "- New spline features need newer files: crate 0.15.0 for `loopBoundaryTime` and " +
+        "timecode splines, and `#usda 1.3` for `loopBoundaryTime` in text.",
+    },
     { kind: "heading", text: "Value blocking" },
     {
       kind: "prose",
@@ -541,6 +554,16 @@ const L1: Lesson = {
         "process starts. To check a file, use `Sdf.CrateInfo.Open(path).GetFileVersion()`. A feature " +
         "that needs a newer version still raises the file - so do not use relocates or splines in " +
         "files for a tool that cannot read them. Track 10 of the Run steps shows all of this.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Changed in USD 26.11 (checked with usd-core 26.11)",
+      md:
+        "26.11 can write crate up to **0.16.0**, but new files still start as **0.8.0** and the " +
+        "minimum versions above are the same. New features add new minimums: `VtArrayEdit` values " +
+        "**0.14.0**, spline `loopBoundaryTime` and timecode splines **0.15.0**, `duration` values and " +
+        "duration splines **0.16.0**. The more new features a file uses, the newer the USD it needs.",
     },
     { kind: "heading", text: "Metadata and USD modules" },
     {
@@ -1677,6 +1700,18 @@ const L2: Lesson = {
         "Track 9 of the Run steps builds and checks all of this, and reads the result with " +
         "`UsdPhysics.LoadUsdPhysicsFromRange` - the parser a simulator can use.",
     },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Changed in USD 26.11 (checked with usd-core 26.11)",
+      md:
+        "- `LoadUsdPhysicsFromRange` still works, but prints a **DeprecationWarning**: use " +
+        "`UsdPhysics.UsdPhysicsLoadStageFromPrimRange` in new code.\n" +
+        "- The physics validators **no longer report NestedRigidBody** for a rigid body under " +
+        "another rigid body. The other checks (a body on a Scope, a sphere with non-uniform scale, a " +
+        "joint to a missing prim) still report. Do not count on the validator for nesting - check " +
+        "your simulator's rules.",
+    },
   ],
   selfCheck: [
     {
@@ -2562,6 +2597,23 @@ const L6: Lesson = {
         "own code, as in the Run step. Automatic fixes (*fixers*) come in newer OpenUSD " +
         "releases; check the release notes of the version you use. Your own validators are " +
         "C++ plugins: the 25.08 registry has no Python method to register one.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Changed in USD 26.11 (checked with usd-core 26.11)",
+      md:
+        "- **Fixers are here.** An error can carry fixers: `error.GetFixers()`. " +
+        "`MissingMaterialBindingAPI` has the fixer `ApplyMaterialBindingAPI`. Call " +
+        "`fixer.CanApplyFix(error, stage.GetEditTarget(), Usd.TimeCode.Default())`, then `ApplyFix` with " +
+        "the same arguments. Take care: `ApplyFix` also **saves** the edit target layer to disk (on an " +
+        "anonymous layer it fails with *Cannot save anonymous layer*). The metadata errors have no fixer yet.\n" +
+        "- **30 validators** instead of 24. New, for example: `usdValidation:StageMetadataChecker` " +
+        "(*MissingDefaultPrim*), `usdValidation:AttributeTypeMismatch`, and validators for UsdMedia.\n" +
+        "- **The parallel run works.** The snippet above runs without `Work.SetConcurrencyLimit(1)`.\n" +
+        "- **`UsdUtils.ComplianceChecker` is gone** from Python, so the old rule list is no longer " +
+        "available from code. The `usdchecker` command was not checked on 26.11 (usd-core has no " +
+        "command-line tools).",
     },
     {
       kind: "prose",

@@ -2,7 +2,7 @@
  * Run steps - hands-on exercises on real USD (pxr).
  *
  * Every `expect` is REAL output captured from running the script on
- * usd-core 26.8 / Python 3.14 (Windows). Nothing here is made up - if you
+ * the NVIDIA OpenUSD 25.08 binaries / Python 3.12 (Windows). Nothing here is made up - if you
  * see something different on your machine, it means something differs, not
  * that the tutorial guesses.
  *
@@ -123,14 +123,19 @@ export const LAB_SETUP = {
         "python -m venv usdlab\n" +
         "usdlab\\Scripts\\activate          # Windows\n" +
         "# source usdlab/bin/activate     # macOS / Linux\n" +
-        "pip install usd-core",
+        "pip install usd-core==25.8",
       verify: 'python -c "from pxr import Usd; print(Usd.GetVersion())"',
-      verifyExpect: "(0, 26, 8)",
+      verifyExpect: "(0, 25, 8)",
       note:
         "**`pip install usd-core` does NOT include usdview** or any CLI tool " +
         "- it is only the core libraries, with no imaging. For the exercises in tracks 1-4 it is " +
         "completely enough; you will miss only the exercise about the toolchain (10), the " +
-        "`usdrecord` render in exercise 13, the console commands in track 4 and the GUI preview.",
+        "`usdrecord` render in exercise 13, the console commands in track 4 and the GUI preview.\n" +
+        "**Why `==25.8`:** every expected output in the Run steps comes from USD 25.08. A plain " +
+        "`pip install usd-core` gets the newest release, and some outputs differ - for example " +
+        "26.11 has 30 validators instead of 24, and no longer has `UsdUtils.ComplianceChecker`. " +
+        "usd-core 25.8 has wheels for Python 3.12 and 3.13, not for 3.14 - make the venv with one " +
+        "of those (`py -3.13 -m venv usdlab` on Windows).",
     },
   ] as SetupRoute[],
 
@@ -1464,7 +1469,10 @@ check("usd/box.usda")`,
       "found. The third one says directly what to fix. The warning *Failed to resolve reference* " +
       "that you see in the console comes from the same call.\n" +
       "After the texture is copied, both checks pass. In a real converter, copying " +
-      "the dependencies is a separate step, right after the layer is written.",
+      "the dependencies is a separate step, right after the layer is written.\n" +
+      "**USD 26.11:** `UsdUtils.ComplianceChecker` no longer exists in Python, so this script stops " +
+      "with an `AttributeError` there. Use UsdValidation instead (the last step of this track): " +
+      "`usdUtilsValidators:MissingReferenceValidator` checks the same thing.",
     tweak: {
       task:
         "In the fix, copy the texture to `usd/` instead of `usd/textures/` - next to the USD file, " +
