@@ -2158,6 +2158,27 @@ print(Sdf.CrateInfo.Open("prop.usdc").GetFileVersion())`,
     ["0.8.0 - USD writes the default version", "0.11.0 - a save keeps the version of an existing file", "0.13.0 - every save uses the newest version"],
     1, "USD_WRITE_NEW_USDC_FILES_AS_VERSION and the 0.8.0 default are only for new files. Saving edits keeps the file's version, and only a feature that needs more raises it."),
 
+  /* ---------------- Changes in USD 26.11 (checked with usd-core 26.11) ---------------- */
+  qs("Debugging", 6,
+    "In USD 26.11, a MissingMaterialBindingAPI error has the fixer ApplyMaterialBindingAPI. You call CanApplyFix, then ApplyFix with the stage's edit target. What happens besides the fix?",
+    ["Nothing - the layer becomes dirty and you save it later",
+     "ApplyFix also saves the edit target layer to disk",
+     "The fix goes to the session layer only"],
+    1, "Checked with usd-core 26.11: after ApplyFix the layer is not dirty and the file on disk has the API schema. On an anonymous layer ApplyFix fails with 'Cannot save anonymous layer'. USD 25.08 had no fixers at all."),
+  qs("Data Exchange", 6,
+    "A converter check uses UsdUtils.ComplianceChecker(). After an upgrade to USD 26.11 it stops with AttributeError. What do you use instead?",
+    ["UsdUtils.ComplianceCheckerV2()",
+     "UsdValidation - for example usdUtilsValidators:MissingReferenceValidator for missing files",
+     "Nothing - checks moved into Usd.Stage.Open"],
+    1, "26.11 removed ComplianceChecker from Python. The UsdValidation framework has validators for the same rules; MissingReferenceValidator reports UnresolvableDependency for a texture that cannot be found."),
+  qs("Data Modeling", 1,
+    "USD 26.11. A spline has knots 0: 0, 10: 10, 20: 5 and post-extrapolation loop repeat. What is the value at frame 25?",
+    ["5 - the copy starts again from the first knot", "10 - each copy is offset so the ends meet", "7.5 - the copy is reversed"],
+    1, "Repeat offsets every copy by the change over one loop (5 here): 5 + 5 = 10. Reset gives 5 (an exact copy), oscillate gives 7.5 (every other copy reversed). In 25.08 all three modes gave the same value."),
+  q("Data Modeling", 2, "USD 26.11 prints a DeprecationWarning for UsdPhysics.LoadUsdPhysicsFromRange. What replaces it?",
+    ["UsdPhysics.UsdPhysicsLoadStageFromPrimRange", "UsdPhysics.ParseStage", "UsdValidation.ValidationContext"],
+    0, "The old function still works in 26.11, but new code should use UsdPhysicsLoadStageFromPrimRange. A deprecated call is a warning that it can be removed in a later release."),
+
 ];
 
 /* --- bank statistics ---------------------------------------------------- */
