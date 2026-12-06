@@ -2024,14 +2024,16 @@ def Xform "World"
     check: `stage = Usd.Stage.Open("box.usda")
 material, _ = UsdShade.MaterialBindingAPI(stage.GetPrimAtPath("/World/Box")).ComputeBoundMaterial()
 print("bound material:", material.GetPath() if material else "none")
-checker = UsdUtils.ComplianceChecker()
-checker.CheckCompliance("box.usda")
-failed = checker.GetFailedChecks()
-print("validation:", "OK" if not failed else "rejected")
-for f in failed:
-    print("  -", f)`,
+from pxr import UsdValidation
+validator = UsdValidation.ValidationRegistry().GetOrLoadValidatorByName(
+    "usdShadeValidators:MaterialBindingApiAppliedValidator")
+errors = validator.Validate(stage.GetPrimAtPath("/World/Box"))
+print("validation:", "OK" if not errors else "rejected")
+for error in errors:
+    print("  -", error.GetIdentifier())
+    print("   ", error.GetMessage())`,
     hints: [
-      "The material works. Run the script and read which validator rule the file breaks.",
+      "The material works. Run the script and read which validator rejects the file, and why.",
       "Compare with the example from L2: what is missing in the parentheses of `def Cube \"Box\"`?",
     ],
     fix: [
@@ -2044,8 +2046,10 @@ for f in failed:
     explain:
       "The relationship `material:binding` should sit on a prim with **MaterialBindingAPI** applied. " +
       "USD 25.08 still takes such a binding into account and only warns, so on the screen everything " +
-      "looks right - that is why this bug goes unnoticed until validation. `usdchecker` does the " +
-      "same as the script: the rule `MaterialBindingAPIAppliedChecker` rejects the file.",
+      "looks right - that is why this bug goes unnoticed until validation. The script runs the " +
+      "UsdValidation validator `MaterialBindingApiAppliedValidator`, which works the same in USD 25.08 and " +
+      "26.11. Plain `usdchecker` in 25.08 reports it through the old rule `MaterialBindingAPIAppliedChecker`; " +
+      "the old Python class `UsdUtils.ComplianceChecker` no longer exists in 26.11.",
   },
   {
     id: "b-xformop-order",
