@@ -2518,6 +2518,52 @@ const L6: Lesson = {
         "before the asset goes into a hundred shots. This is the whole point of the *validation* step in " +
         "the anatomy of a converter above.",
     },
+    { kind: "heading", text: "A real round trip: Blender -> USD -> Blender -> glTF" },
+    {
+      kind: "prose",
+      md:
+        "Lab Track 11 sends a small scene through Blender 5.3 (which has USD 26.08 inside), USD 25.08 and glTF, " +
+        "and checks each step. The geometry, the material values and the motion survive. What changes:",
+    },
+    {
+      kind: "prose",
+      md:
+        "**Metadata.** The Blender exporter writes `upAxis = \"Z\"`, `metersPerUnit = 1` and the frame range, " +
+        "and wraps the scene in an Xform `/root` (the defaultPrim). With the Y-up and centimeter options it does " +
+        "not touch the points: it adds `rotateXYZ = (-90, 0, 0)` and `scale = 100` on `/root`.",
+    },
+    {
+      kind: "prose",
+      md:
+        "**Shared meshes.** Linked duplicates (one mesh, three objects) become three copies of the mesh. Only " +
+        "collection instances, with `use_instancing`, become USD instancing: a `class` prim with the prototype and " +
+        "instanceable prims that reference it.",
+    },
+    {
+      kind: "prose",
+      md:
+        "**Animation.** Bezier keys become one time sample per frame - the eased values stay, the curve does not. " +
+        "On import, Blender plays the samples through a Transform Cache constraint, not keyframes, and the glTF " +
+        "exporter drops that motion until you bake it.",
+    },
+    {
+      kind: "prose",
+      md:
+        "**Materials, UVs and names.** Principled BSDF becomes `UsdPreviewSurface`, then the glTF " +
+        "metallic-roughness material, with the same values. The UV map becomes the primvar `st`. On import the " +
+        "object takes the name of the Mesh prim, and dots become underscores on the next export.",
+    },
+    {
+      kind: "callout",
+      tone: "exam",
+      title: "Instancing must be asked for, and checked",
+      md:
+        "A DCC exporter decides how instancing reaches USD. In Blender 5.3 only Blender instances " +
+        "(collection instances, geometry nodes, particles) can become instanceable prims, and only with the " +
+        "option on. Count it after the export: `prim.IsInstance()` and `stage.GetPrototypes()` tell you whether " +
+        "the file shares the data or repeats it. On the way back, check that the prototype holder - a `class` " +
+        "prim, abstract in USD - did not turn into visible geometry.",
+    },
     { kind: "heading", text: "UsdValidation: the validation framework behind usdchecker" },
     {
       kind: "prose",

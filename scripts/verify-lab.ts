@@ -18,9 +18,14 @@
  *
  * USD: unpacked binaries as in verify:sandbox - default ~/Documents/usdview,
  * another path through USD_ROOT. Console commands work only on Windows.
+ *
+ * Steps with runner "blender" run in Blender (blender -b), with Blender's own
+ * Python and USD. Path: BLENDER, default Blender 5.3 in Program Files. Lines
+ * that Blender prints by itself (version, timings, glTF INFO) are left out.
+ * Without Blender, those tracks are skipped, not failed.
  * ======================================================================== */
 import { spawnSync } from "node:child_process";
-import { closeSync, cpSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -31,6 +36,7 @@ import {
   LAB_SPLINES_STEPS,
   LAB_PHYSICS_STEPS,
   LAB_CRATE_STEPS,
+  LAB_BLENDER_STEPS,
   LAB_PLUGINS_STEPS,
   LAB_PROFILE_STEPS,
   LAB_STEPS,
@@ -50,7 +56,12 @@ const TRACKS: Record<string, LabStep[]> = {
   splines: LAB_SPLINES_STEPS,
   physics: LAB_PHYSICS_STEPS,
   crate: LAB_CRATE_STEPS,
+  blender: LAB_BLENDER_STEPS,
 };
+
+const blender = process.env.BLENDER ?? "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe";
+/** What Blender prints by itself - it depends on the version and the machine. */
+const BLENDER_NOISE = [/^Blender \d+\.\d+/, / took [\d.]+ ms$/, /^INFO /, /^\d\d:\d\d:\d\d \| INFO/, /^\s*$/];
 
 requirePython();
 
@@ -98,6 +109,7 @@ function run(
   args: string[],
   dir: string,
   verbatim = false,
+  runEnv: NodeJS.ProcessEnv = env,
 ): { out: string; warnings: string; code: number | null } {
   const logDir = mkdtempSync(join(tmpdir(), "lab-log-"));
   const log = join(logDir, "out.txt");
@@ -105,7 +117,7 @@ function run(
   try {
     const r = spawnSync(command, args, {
       cwd: dir,
-      env,
+      env: runEnv,
       stdio: ["ignore", fd, fd],
       windowsVerbatimArguments: verbatim,
     });
@@ -127,6 +139,21 @@ function runPython(script: string, dir: string, name: string) {
     const file = join(scriptDir, `${name}.py`);
     writeFileSync(file, script, "utf8");
     return run(python, [file], dir);
+  } finally {
+    rmSync(scriptDir, { recursive: true, force: true });
+  }
+}
+
+/** A Blender step: Blender's own Python and USD, so not the USD environment of the other steps. */
+function runBlender(script: string, dir: string, name: string) {
+  const scriptDir = mkdtempSync(join(tmpdir(), "lab-script-"));
+  try {
+    const file = join(scriptDir, `${name}.py`);
+    writeFileSync(file, script, "utf8");
+    const args = ["-b", "-q", "--factory-startup", "--python-exit-code", "1", "--python", file];
+    const r = run(blender, args, dir, false, { ...process.env, PYTHONUNBUFFERED: "1" });
+    const keep = (l: string) => !BLENDER_NOISE.some((re) => re.test(l));
+    return { ...r, out: r.out.split("\n").filter(keep).join("\n") };
   } finally {
     rmSync(scriptDir, { recursive: true, force: true });
   }
@@ -166,11 +193,11 @@ function check(label: string, step: LabStep, script: string, expect: string, dir
       warnings += r.warnings;
     }
   } else {
-    const r = runPython(script, dir, step.id);
+    const r = step.runner === "blender" ? runBlender(script, dir, step.id) : runPython(script, dir, step.id);
     got.push(r.out);
     warnings += r.warnings;
     if (r.code !== 0) {
-      warnings += `\n(Python exited with code ${r.code})`;
+      warnings += `\n(${step.runner === "blender" ? "Blender" : "Python"} exited with code ${r.code})`;
     }
   }
   const scriptOut = normalize(got.join(""), dir);
@@ -215,6 +242,10 @@ console.log(`USD ${version} (${python})`);
 for (const [name, steps] of Object.entries(TRACKS)) {
   if (only.size > 0 && !only.has(name)) continue;
   console.log(`\n[${name}]`);
+  if (steps.some((s) => s.runner === "blender") && !existsSync(blender)) {
+    console.log(`  skip  no Blender at ${blender} (set BLENDER)`);
+    continue;
+  }
   const dir = mkdtempSync(join(tmpdir(), `lab-${name}-`));
   try {
     for (const step of steps) {

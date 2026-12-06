@@ -13,6 +13,7 @@ import {
   LAB_SPLINES_STEPS,
   LAB_PHYSICS_STEPS,
   LAB_CRATE_STEPS,
+  LAB_BLENDER_STEPS,
   type LabStep,
 } from "./lab.ts";
 
@@ -27,6 +28,7 @@ const TRACKS: { name: string; steps: LabStep[] }[] = [
   { name: "Track 8 · Splines", steps: LAB_SPLINES_STEPS },
   { name: "Track 9 · Physics", steps: LAB_PHYSICS_STEPS },
   { name: "Track 10 · File versions", steps: LAB_CRATE_STEPS },
+  { name: "Track 11 · Blender round trip", steps: LAB_BLENDER_STEPS },
 ];
 
 export interface LabEntry {
