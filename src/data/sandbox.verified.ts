@@ -286,12 +286,12 @@ export const SANDBOX_VERIFIED: Record<string, { base: VerifiedRun; fixed?: Verif
   },
   "b-binding-api": {
     "base": {
-      "output": "bound material: /World/Red\nvalidation: rejected\n  - Found material bindings but no MaterialBindingAPI applied on the prim </World/Box>. (fails 'MaterialBindingAPIAppliedChecker')",
-      "hash": "1p6p44f"
+      "output": "bound material: /World/Red\nvalidation: rejected\n  - usdShadeValidators:MaterialBindingApiAppliedValidator.MissingMaterialBindingAPI\n    Found material bindings but no MaterialBindingAPI applied on the prim </World/Box>.",
+      "hash": "hzh9z7"
     },
     "fixed": {
       "output": "bound material: /World/Red\nvalidation: OK",
-      "hash": "13w1qbc"
+      "hash": "dfy4ws"
     }
   },
   "b-xformop-order": {
