@@ -26,6 +26,8 @@ type Mode = "practice" | "exam";
 
 const EXAM_COUNT = 65;
 const EXAM_SECONDS = 120 * 60;
+/** Questions in a practice run on one exam topic. */
+const TOPIC_COUNT = 10;
 /** Rough pass mark, only as orientation - NVIDIA does not publish one per topic. */
 const PASS = 75;
 
@@ -78,6 +80,8 @@ export function QuizView() {
     if (qs.length > 0) startList(shuffle(qs).slice(0, 20), "practice");
   };
   const startCodeDrill = () => startList(shuffle(CODE_QUESTIONS).slice(0, 20), "practice");
+  const startTopic = (t: ExamTopic) =>
+    startList(shuffle(QUIZ_BANK.filter((qq) => qq.topic === t)).slice(0, TOPIC_COUNT), "practice");
 
   // exam timer
   useEffect(() => {
@@ -124,7 +128,15 @@ export function QuizView() {
   };
 
   if (phase === "menu")
-    return <Menu onStart={start} missedCount={missed.length} onReview={startReview} onCodeDrill={startCodeDrill} />;
+    return (
+      <Menu
+        onStart={start}
+        missedCount={missed.length}
+        onReview={startReview}
+        onCodeDrill={startCodeDrill}
+        onTopic={startTopic}
+      />
+    );
   if (phase === "result")
     return <Result questions={questions} answers={answers} mode={mode} onRestart={() => setPhase("menu")} />;
 
@@ -213,11 +225,13 @@ function Menu({
   missedCount,
   onReview,
   onCodeDrill,
+  onTopic,
 }: {
   onStart: (m: Mode, count: number) => void;
   missedCount: number;
   onReview: () => void;
   onCodeDrill: () => void;
+  onTopic: (t: ExamTopic) => void;
 }) {
   return (
     <div className="mx-auto max-w-[920px] px-4 pb-24 pt-10 sm:px-6">
@@ -287,15 +301,15 @@ function Menu({
         </section>
       </div>
 
-      <TopicStats />
+      <TopicStats onTopic={onTopic} />
+      <ExamResults />
     </div>
   );
 }
 
-/** How you do per exam topic (all practice and exams), plus the last exam. */
-function TopicStats() {
+/** How you do per exam topic (all practice and exams), with a practice run per topic. */
+function TopicStats({ onTopic }: { onTopic: (t: ExamTopic) => void }) {
   const topicStats = useProgress((s) => s.topicStats);
-  const lastExam = useProgress((s) => s.lastExam);
   const reset = useProgress((s) => s.reset);
 
   return (
@@ -316,11 +330,14 @@ function TopicStats() {
           const s = topicStats[t];
           const p = s && s.seen > 0 ? Math.round((s.correct / s.seen) * 100) : null;
           return (
-            <div key={t} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[220px_1fr_110px]">
+            <div
+              key={t}
+              className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[220px_1fr_110px_auto]"
+            >
               <span className="text-[14px] text-ink">
                 {t} <span className="font-mono text-[12px] text-ink-faint">{EXAM_WEIGHTS[t]}%</span>
               </span>
-              <span className="col-span-2 row-start-2 h-[8px] bg-bg-elev sm:col-span-1 sm:row-start-auto">
+              <span className="col-span-3 row-start-2 h-[8px] bg-bg-elev sm:col-span-1 sm:row-start-auto">
                 {p !== null && (
                   <span
                     className={`block h-full ${p >= PASS ? "bg-copper" : "bg-amber-500"}`}
@@ -331,6 +348,13 @@ function TopicStats() {
               <span className="text-right font-mono text-[12px] text-ink-faint">
                 {p === null ? "no answers yet" : `${p}% · ${s!.correct}/${s!.seen}`}
               </span>
+              <button
+                onClick={() => onTopic(t)}
+                title={`${TOPIC_COUNT} practice questions on ${t}`}
+                className="border border-copper px-2 py-0.5 text-[12px] text-copper hover:bg-copper hover:text-bg"
+              >
+                Practice {TOPIC_COUNT}
+              </button>
             </div>
           );
         })}
@@ -338,9 +362,46 @@ function TopicStats() {
       <p className="mt-4 max-w-[70ch] text-[13px] leading-relaxed text-ink-faint">
         Amber = below {PASS}%: your weak spots. This measures you on this pool of{" "}
         {Object.values(BANK_BY_TOPIC).reduce((a, b) => a + b, 0)} questions only. It is a good pointer, not a promise
-        that you will pass.
-        {lastExam &&
-          ` Last exam: ${Math.round((lastExam.score / lastExam.total) * 100)}% (${lastExam.score}/${lastExam.total}), ${new Date(lastExam.date).toLocaleDateString("en-GB")}.`}
+        that you will pass. "Practice {TOPIC_COUNT}" gives {TOPIC_COUNT} questions on that topic only, with
+        explanations.
+      </p>
+    </section>
+  );
+}
+
+/** Finished exams, newest first, so you can see a trend before you book the real exam. */
+function ExamResults() {
+  const results = useProgress((s) => s.examResults) ?? [];
+  if (results.length === 0) return null;
+  const pct = (r: { score: number; total: number }) => Math.round((r.score / r.total) * 100);
+  const avg = Math.round(results.reduce((a, r) => a + pct(r), 0) / results.length);
+
+  return (
+    <section className="mt-10">
+      <h2 className="caps border-b border-rule pb-2 text-ink">Your exams</h2>
+      <div className="mt-4 flex flex-col gap-2">
+        {results.map((r, i) => {
+          const p = pct(r);
+          return (
+            <div key={r.date} className="grid grid-cols-[90px_1fr_110px] items-center gap-x-3">
+              <span className="font-mono text-[12px] text-ink-faint">
+                {new Date(r.date).toLocaleDateString("en-GB")}
+              </span>
+              <span className="h-[8px] bg-bg-elev">
+                <span
+                  className={`block h-full ${p >= PASS ? "bg-copper" : "bg-amber-500"}`}
+                  style={{ width: `${p}%` }}
+                />
+              </span>
+              <span className={`text-right font-mono text-[12px] ${i === 0 ? "text-ink" : "text-ink-faint"}`}>
+                {p}% · {r.score}/{r.total}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-4 max-w-[70ch] text-[13px] leading-relaxed text-ink-faint">
+        Newest first, the last {results.length} of at most 10. Average: {avg}%. Amber = below {PASS}%.
       </p>
     </section>
   );

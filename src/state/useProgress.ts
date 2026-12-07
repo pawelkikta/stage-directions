@@ -4,6 +4,8 @@ import type { ExamTopic } from "../core/types.ts";
 
 /** How many past exams the draw avoids. 3 fits the pool: the smallest topic has ~3x the questions one exam needs. */
 const EXAM_HISTORY = 3;
+/** How many exam results the progress list keeps. */
+const EXAM_RESULTS = 10;
 
 export interface TopicStat {
   seen: number;
@@ -30,7 +32,8 @@ interface ProgressState {
   sandboxDone: Record<string, boolean>;
   /** Best chapter drill per chapter index ("3" -> 8 of 10). */
   chapterDrill: Record<string, { correct: number; total: number }>;
-  lastExam?: ExamResult;
+  /** Results of finished exams, newest first (at most EXAM_RESULTS). */
+  examResults: ExamResult[];
   /** Question ids of the last exams, newest first (at most EXAM_HISTORY) - so a new exam repeats less. */
   examHistory: string[][];
 
@@ -56,7 +59,7 @@ export const useProgress = create<ProgressState>()(
       labDone: {},
       sandboxDone: {},
       chapterDrill: {},
-      lastExam: undefined,
+      examResults: [],
       examHistory: [],
 
       recordAnswer: (topic, correct) =>
@@ -98,7 +101,7 @@ export const useProgress = create<ProgressState>()(
           return { chapterDrill: { ...s.chapterDrill, [chapter]: { correct, total } } };
         }),
 
-      saveExam: (lastExam) => set({ lastExam }),
+      saveExam: (result) => set((s) => ({ examResults: [result, ...(s.examResults ?? [])].slice(0, EXAM_RESULTS) })),
 
       rememberExam: (ids) =>
         set((s) => ({ examHistory: [ids, ...(s.examHistory ?? [])].slice(0, EXAM_HISTORY) })),
@@ -111,10 +114,22 @@ export const useProgress = create<ProgressState>()(
           labDone: {},
           sandboxDone: {},
           chapterDrill: {},
-          lastExam: undefined,
+          examResults: [],
           examHistory: [],
         }),
     }),
-    { name: "usd-atlas-progress" },
+    {
+      name: "usd-atlas-progress",
+      version: 1,
+      // version 0 kept only the last exam (lastExam)
+      migrate: (persisted, version) => {
+        const s = persisted as Partial<ProgressState> & { lastExam?: ExamResult };
+        if (version < 1) {
+          const { lastExam, ...rest } = s;
+          return { ...rest, examResults: lastExam ? [lastExam] : [] } as ProgressState;
+        }
+        return s as ProgressState;
+      },
+    },
   ),
 );
