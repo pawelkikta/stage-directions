@@ -37,6 +37,7 @@ import {
   LAB_PHYSICS_STEPS,
   LAB_CRATE_STEPS,
   LAB_BLENDER_STEPS,
+  LAB_PUBLISH_STEPS,
   LAB_PLUGINS_STEPS,
   LAB_PROFILE_STEPS,
   LAB_STEPS,
@@ -57,6 +58,7 @@ const TRACKS: Record<string, LabStep[]> = {
   physics: LAB_PHYSICS_STEPS,
   crate: LAB_CRATE_STEPS,
   blender: LAB_BLENDER_STEPS,
+  publish: LAB_PUBLISH_STEPS,
 };
 
 const blender = process.env.BLENDER ?? "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe";

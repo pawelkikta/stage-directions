@@ -1932,6 +1932,88 @@ const L4: Lesson = {
         "the same `IsModel()` question - that is why `kind` is part of " +
         "the asset contract, not a description.",
     },
+    { kind: "heading", text: "Publishing: from a work file to a locked release" },
+    {
+      kind: "prose",
+      md:
+        "A contract is only useful when shots can trust the file behind it. A publish script " +
+        "does four things: it checks that every file the asset needs is there, it writes a " +
+        "version on the asset, it writes the release, and it locks the release against edits. " +
+        "Each step has its own call in `pxr`. Everything below was checked in USD 25.08.",
+    },
+    {
+      kind: "code",
+      caption: "The core of a publish script (the full version is Lab Track 12)",
+      code:
+        'from pxr import Sdf, Usd, UsdUtils\n\n' +
+        '# 1. dependencies: all layers, other files (textures), paths that do not resolve\n' +
+        'layers, files, missing = UsdUtils.ComputeAllDependencies(Sdf.AssetPath("lamp.usda"))\n' +
+        'if missing:\n' +
+        '    raise SystemExit(f"cannot publish, not found: {missing}")\n\n' +
+        '# 2. a version on the asset - assetInfo is metadata, so shots see it\n' +
+        'stage = Usd.Stage.Open("lamp.usda")\n' +
+        'Usd.ModelAPI(stage.GetDefaultPrim()).SetAssetVersion("2")\n\n' +
+        '# 3. one flat file: no arcs, all values inside\n' +
+        'stage.Export("release/lamp_v2.usda")\n\n' +
+        '# 4. a lock in memory: every edit to this layer raises an error\n' +
+        'Sdf.Layer.FindOrOpen("release/lamp_v2.usda").SetPermissionToEdit(False)',
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "Similar calls, different jobs",
+      md:
+        "**Dependencies.** `layer.GetCompositionAssetDependencies()` reads one layer and lists its " +
+        "sublayers, references and payloads as written - no textures, and nothing from the layers " +
+        "they point to. `UsdUtils.ComputeAllDependencies()` follows every arc down and also returns " +
+        "the files from `asset` attributes, plus a list of paths that do not resolve.\n" +
+        "**Writing one file.** `stage.Export()` (the same as `stage.Flatten()`) writes the composed " +
+        "stage: no arcs. `UsdUtils.FlattenLayerStack()` merges only the sublayers and keeps " +
+        "references and payloads as arcs. `layer.Export()` writes one layer as it is, with its " +
+        "`subLayers` and arcs.\n" +
+        "**The trap in a flat file.** `stage.Export()` writes asset paths as absolute paths: in 25.08 " +
+        "`@./tex/wood.png@` became `@C:/.../tex/wood.png@` in the release. The release still points " +
+        "into the work folder. Rewrite the paths with `UsdUtils.ModifyAssetPaths`, or ship the files " +
+        "together (`UsdUtils.LocalizeAsset`, a `.usdz`), as chapter 6 shows.\n" +
+        "**Locks.** `SetPermissionToEdit(False)` makes every edit to the layer fail " +
+        "(`Layer ... is not editable`), and the value stays. `SetPermissionToSave(False)` allows " +
+        "edits but makes `Save()` fail (`saving not allowed`). Both live on the layer object in " +
+        "memory, not on the file on disk.",
+    },
+    {
+      kind: "prose",
+      md:
+        "Around a release, tools do smaller layer operations all the time. Four of them " +
+        "behave in ways that are easy to guess wrong:",
+    },
+    {
+      kind: "callout",
+      tone: "myth",
+      title: "Four layer tools, four easy mistakes",
+      md:
+        "**`UsdUtils.StitchLayers(strong, weak)`** merges `weak` into `strong` and changes only " +
+        "`strong`. Where both have an opinion, `strong` keeps its own - also per time sample: " +
+        "`{1: 40, 10: 60}` stitched with `{10: 55, 20: 70}` gives `{1: 40, 10: 60, 20: 70}`. " +
+        "What only `weak` has (a sample, a property, a prim) is added.\n" +
+        "**`layer.Reload()`** reads the file again and throws away every unsaved change; " +
+        "`layer.dirty` becomes False. It is not a refresh that keeps your edits.\n" +
+        "**`with Usd.EditContext(stage, layer):`** sends the edits in the block to `layer` and puts " +
+        "the old edit target back at the end. It is the safe way to write one fix into another layer.\n" +
+        "**`stage.MuteLayer()`** takes the layer out of composition: it is not in " +
+        "`stage.GetUsedLayers()`, and its opinions are gone from the stage. A tool that collects " +
+        "files from a stage must know which layers are muted.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Loading payloads one level at a time",
+      md:
+        "With `Usd.Stage.LoadNone` a prim with a payload exists (`IsValid()` is True), but it is not " +
+        "loaded, so `stage.Traverse()` skips it - use `TraverseAll()` to see it. " +
+        "`stage.Load(path)` loads the payload **and** every payload nested inside it. " +
+        "`stage.Load(path, Usd.LoadWithoutDescendants)` loads only that one level: the nested " +
+        "payload prims exist, but stay unloaded. Lab Track 12 runs all of this on one lamp asset.",
+    },
   ],
   selfCheck: [
     {

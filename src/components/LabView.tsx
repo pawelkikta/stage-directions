@@ -22,6 +22,8 @@ import {
   LAB_CRATE_STEPS,
   LAB_BLENDER_INTRO,
   LAB_BLENDER_STEPS,
+  LAB_PUBLISH_INTRO,
+  LAB_PUBLISH_STEPS,
   LAB_GUI_TRACKS,
   LAB_GUI_VERDICT,
   LAB_REALITY,
@@ -345,6 +347,7 @@ export function LabView() {
     { title: "Track 9 · Physics: a simulation-ready asset", intro: LAB_PHYSICS_INTRO, steps: LAB_PHYSICS_STEPS },
     { title: "Track 10 · File versions: crate files for older tools", intro: LAB_CRATE_INTRO, steps: LAB_CRATE_STEPS },
     { title: "Track 11 · Blender round trip: Blender, USD and glTF", intro: LAB_BLENDER_INTRO, steps: LAB_BLENDER_STEPS },
+    { title: "Track 12 · Publishing: from a work file to a locked release", intro: LAB_PUBLISH_INTRO, steps: LAB_PUBLISH_STEPS },
   ];
   const allSteps = tracks.flatMap((t) => t.steps);
   const doneCount = allSteps.filter((s) => labDone[s.id]).length;
