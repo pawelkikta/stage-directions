@@ -959,6 +959,58 @@ const L3: Lesson = {
       caption:
         "A scan from Local downward: the first arc with an opinion wins.",
     },
+    { kind: "heading", text: "Several arcs at once: four rules" },
+    {
+      kind: "prose",
+      md:
+        "The tracer above shows one prim with one opinion per arc. Real questions mix arcs, " +
+        "layers and time. Four rules decide most of them, and each is easy to guess wrong. " +
+        "The script below builds one small case per rule; its output is from USD 25.08.",
+    },
+    {
+      kind: "code",
+      caption: "Four cases, one script (run it in an empty folder)",
+      code: "from pxr import Sdf, Usd\n\n\ndef write(name, text):\n    layer = Sdf.Layer.CreateNew(name)\n    layer.ImportFromString(\"#usda 1.0\\n\" + text)\n    layer.Save()\n\n\ndef prim(file):\n    stage = Usd.Stage.Open(file)\n    return stage, stage.GetPrimAtPath(\"/P\")\n\n\n# Rule 1: every sublayer of the shot is Local - it beats a reference\nwrite(\"ref.usda\", 'def Xform \"R\"\\n{\\n    double radius = 5\\n}\\n')\nwrite(\"strong.usda\", 'def Xform \"P\" (\\n    prepend references = @./ref.usda@</R>\\n)\\n{\\n}\\n')\nwrite(\"weak.usda\", 'over \"P\"\\n{\\n    double radius = 3\\n}\\n')\nwrite(\"rule1.usda\", '(\\n    subLayers = [@./strong.usda@, @./weak.usda@]\\n)\\n')\nstage, p = prim(\"rule1.usda\")\nprint(\"1. radius:\", p.GetAttribute(\"radius\").Get())\n\n# Rule 2: an internal reference looks in the whole layer stack\nwrite(\"lib.usda\", 'def Xform \"Template\"\\n{\\n    double radius = 6\\n}\\n')\nwrite(\"rule2.usda\", '(\\n    subLayers = [@./lib.usda@]\\n)\\n\\ndef Xform \"P\" (\\n    prepend references = </Template>\\n)\\n{\\n}\\n')\nstage, p = prim(\"rule2.usda\")\nprint(\"2. radius:\", p.GetAttribute(\"radius\").Get())\n\n# Rule 3: layer offsets in a chain add up\nwrite(\"anim.usda\", 'def Xform \"A\"\\n{\\n    double radius.timeSamples = {\\n        1: 1,\\n        10: 10,\\n    }\\n}\\n')\nwrite(\"set.usda\", 'def Xform \"P\" (\\n    prepend references = @./anim.usda@</A> (offset = 5)\\n)\\n{\\n}\\n')\nwrite(\"rule3.usda\", '(\\n    subLayers = [@./set.usda@ (offset = 100)]\\n)\\n')\nstage, p = prim(\"rule3.usda\")\nprint(\"3. samples:\", p.GetAttribute(\"radius\").GetTimeSamples())\n\n# Rule 4: a variant can hold arcs, and they leave with the selection\nwrite(\"rule4.usda\", \"\"\"class \"_Red\"\n{\n    string color = \"red\"\n}\n\ndef Xform \"P\" (\n    variants = {\n        string look = \"red\"\n    }\n    prepend variantSets = \"look\"\n)\n{\n    variantSet \"look\" = {\n        \"none\" {\n        }\n        \"red\" (\n            prepend inherits = </_Red>\n        ) {\n        }\n    }\n}\n\"\"\")\nstage, p = prim(\"rule4.usda\")\nprint(\"4. look = red :\", p.GetAttribute(\"color\").Get())\np.GetVariantSet(\"look\").SetVariantSelection(\"none\")\nprint(\"   look = none:\", p.GetAttribute(\"color\").Get())",
+    },
+    {
+      kind: "code",
+      caption: "What it prints",
+      code: "1. radius: 3.0\n2. radius: 6.0\n3. samples: [106.0, 115.0]\n4. look = red : red\n   look = none: None",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "The four rules",
+      md:
+        "**1. The whole layer stack is Local.** The root layer and all its sublayers form one layer " +
+        "stack, and every opinion in it is L. An `over` in the **weakest** sublayer (`radius = 3`) " +
+        "beats a reference authored in the **strongest** one (`radius = 5`). Sublayer order decides only " +
+        "between two Local opinions.\n" +
+        "**2. An internal reference looks in the whole layer stack.** `references = </Template>` has no " +
+        "asset path, so it targets a prim of the same layer stack - also one that only a sublayer " +
+        "(`lib.usda`) defines. It is a full reference (R), not a copy.\n" +
+        "**3. Layer offsets in a chain add up.** The sublayer offset (100) applies to everything that " +
+        "comes through that sublayer, also to the reference inside it (5): frame 1 lands on " +
+        "1 + 5 + 100 = 106. With a `scale`, map the time from the inside out: with " +
+        "`(offset = 100; scale = 2)` on the sublayer, frame 1 lands on (1 + 5) x 2 + 100 = 112 (checked in 25.08).\n" +
+        "**4. A variant can hold arcs.** The `red` variant authors `inherits = </_Red>`. When the selection " +
+        "changes to `none`, USD composes the prim again, and the inherit and its `color` are gone. " +
+        "A variant switches a whole set of arcs, not only values.",
+    },
+    {
+      kind: "callout",
+      tone: "exam",
+      title: "How to work through a question with several arcs",
+      md:
+        "**Step 1.** Put every sublayer of the stage into one box: that is L. Inside it, the earlier " +
+        "sublayer wins.\n" +
+        "**Step 2.** List the arcs on the prim and sort them by LIVERPS. In one list of references, " +
+        "the earlier one is stronger, and `prepend` puts an item at the front.\n" +
+        "**Step 3.** Go into each arc and repeat steps 1-2 inside the target layer stack (the asset's " +
+        "own root layer and sublayers).\n" +
+        "**Step 4.** Take the first opinion you meet. For time samples, map the times through every " +
+        "offset on the way.",
+    },
     { kind: "heading", text: "Value resolution" },
     {
       kind: "prose",
@@ -1180,6 +1232,24 @@ const L3: Lesson = {
       answer: 1,
       explanation:
         "The scan goes down until it finds the first opinion. An empty layer is skipped.",
+    },
+    {
+      q: "The shot sublayers strong.usda (first) and weak.usda. strong.usda gives /P a reference with radius = 5, and weak.usda has an over with radius = 3. What is radius?",
+      options: [
+        "5 - strong.usda is stronger, and it brings the reference",
+        "3 - every sublayer opinion is Local, and Local beats a reference",
+        "5 - an over in a weaker sublayer only adds new properties",
+      ],
+      answer: 1,
+      explanation:
+        "All the sublayers form one layer stack, and its opinions are L. The reference is R, so it is weaker, wherever it is authored. Checked in 25.08: 3.",
+    },
+    {
+      q: "A sublayer has offset = 100. Inside it, a reference to anim.usda has offset = 5. A sample in anim.usda is at frame 1. Where is it on the stage?",
+      options: ["101 - the outer offset replaces the inner one", "106 - the offsets add up", "6 - a sublayer offset skips arcs inside it"],
+      answer: 1,
+      explanation:
+        "A sublayer offset applies to everything that comes through the sublayer, its references too: 1 + 5 + 100 = 106. Checked in 25.08.",
     },
   ],
 };
