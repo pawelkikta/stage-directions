@@ -2416,6 +2416,57 @@ const L5: Lesson = {
         "the purple forest on the right. This is how Hydra Storm behaves - the same engine " +
         "that draws the viewport in usdview.",
     },
+    { kind: "heading", text: "Collections: named sets of prims" },
+    {
+      kind: "prose",
+      md:
+        "Light linking above already used a collection. `UsdCollectionAPI` is the general tool: a " +
+        "named set of prims (and, if you want, properties) that lives on a prim as " +
+        "`collection:<name>:...` properties. Tools use it for light links, material bindings, " +
+        "render passes and selections. The set is not a list of paths that you write out: it is " +
+        "**includes**, **excludes** and an **expansion rule**, and USD computes the members. " +
+        "Six small collections, checked in USD 25.08:",
+    },
+    {
+      kind: "code",
+      caption: "Six collections on one small stage",
+      code: "from pxr import Usd\n\nstage = Usd.Stage.CreateInMemory()\nfor path in [\"/World/Set/Chair/Seat\", \"/World/Set/Chair/Leg\", \"/World/Set/Table\", \"/World/Lights/Key\"]:\n    stage.DefinePrim(path, \"Xform\")\nworld = stage.GetPrimAtPath(\"/World\")\n\n\ndef members(collection):\n    query = collection.ComputeMembershipQuery()\n    paths = Usd.CollectionAPI.ComputeIncludedPaths(query, stage)\n    return sorted(str(p).replace(\"/World/\", \"\") for p in paths)\n\n\ndef collection(name, rule, includes, excludes=()):\n    c = Usd.CollectionAPI.Apply(world, name)\n    if rule:\n        c.CreateExpansionRuleAttr(rule)\n    c.CreateIncludesRel().SetTargets(includes)\n    c.CreateExcludesRel().SetTargets(excludes)\n    return c\n\n\nprint(\"1. no rule      :\", members(collection(\"a\", None, [\"/World/Set\"])))\nprint(\"2. explicitOnly :\", members(collection(\"b\", \"explicitOnly\", [\"/World/Set\"])))\nprint(\"3. exclude      :\", members(collection(\"c\", None, [\"/World/Set\"], [\"/World/Set/Chair\"])))\nprint(\"4. deeper wins  :\", members(collection(\"d\", None, [\"/World/Set\", \"/World/Set/Chair/Seat\"], [\"/World/Set/Chair\"])))\nprint(\"5. + collection :\", members(collection(\"e\", None, [\"/World/Lights\", \"/World.collection:b\"])))\n\nhelper = Usd.CollectionAPI.Apply(world, \"f\")\nhelper.IncludePath(\"/World/Set\")\nhelper.IncludePath(\"/World/Set/Chair/Seat\")   # already included: authors nothing\nhelper.ExcludePath(\"/World/Set/Chair\")\nprint(\"6. helpers      :\", members(helper))",
+    },
+    {
+      kind: "code",
+      caption: "What it prints (paths without /World/)",
+      code: "1. no rule      : ['Set', 'Set/Chair', 'Set/Chair/Leg', 'Set/Chair/Seat', 'Set/Table']\n2. explicitOnly : ['Set']\n3. exclude      : ['Set', 'Set/Table']\n4. deeper wins  : ['Set', 'Set/Chair/Seat', 'Set/Table']\n5. + collection : ['Lights', 'Lights/Key', 'Set']\n6. helpers      : ['Set', 'Set/Table']",
+    },
+    {
+      kind: "callout",
+      tone: "key",
+      title: "How USD computes the members",
+      md:
+        "**1. The default rule is `expandPrims`.** With no `expansionRule` authored, an included prim " +
+        "brings in every prim below it. `expandPrimsAndProperties` also adds their properties " +
+        "(`Seat.size`, ...).\n" +
+        "**2. `explicitOnly` takes only the listed paths**, with nothing below them.\n" +
+        "**3. An exclude removes the prim and everything below it.**\n" +
+        "**4. The deepest path wins.** `Seat` is under the excluded `Chair`, but `Seat` itself is " +
+        "included, and that path is deeper - so `Seat` is back in, and `Leg` stays out.\n" +
+        "**5. A collection can include another collection** by its path, " +
+        "`</World.collection:b>`. That collection brings its own members with its own rule: " +
+        "`b` is `explicitOnly`, so only `Set` comes in, not the chair.\n" +
+        "**6. The helper methods check before they write.** `IncludePath(\"/World/Set/Chair/Seat\")` " +
+        "authored nothing, because at that moment `Seat` was already a member through `Set`. " +
+        "The later `ExcludePath` then removed it. Author `includes` and `excludes` directly when " +
+        "the order of calls must not matter.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Ask the query, not the relationships",
+      md:
+        "`GetIncludesRel().GetTargets()` shows what is written, not who is a member. For a membership " +
+        "test, build `collection.ComputeMembershipQuery()` once and call `IsPathIncluded(path)` for " +
+        "each prim. To list all members, use `Usd.CollectionAPI.ComputeIncludedPaths(query, stage)`. " +
+        "`includeRoot = true` (as on a new light's `lightLink`) means every prim on the stage.",
+    },
   ],
   selfCheck: [
     {
